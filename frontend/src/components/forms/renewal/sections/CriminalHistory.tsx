@@ -1,6 +1,24 @@
 import React, { forwardRef, useImperativeHandle } from 'react';
 import { Input } from '../../elements/Input';
 import { Button } from '../../elements/Button';
+import { useScrollToFirstError } from '../../../../utils/scrollToFirstError';
+
+const CRIMINAL_FIELD_ORDER: readonly string[] = [
+  'firNumber',
+  'underSection',
+  'policeStationCriminal',
+  'criminalUnit',
+  'criminalDistrict',
+  'criminalState',
+  'offence',
+  'sentence',
+  'sentenceDate',
+  'firDetailsList',
+  'bondSentenceDate',
+  'bondPeriod',
+  'prohibitedSentenceDate',
+  'prohibitedPeriod',
+];
 
 type ErrorsMap = Record<string, string | undefined>;
 
@@ -22,6 +40,7 @@ const CriminalHistory = forwardRef(function CriminalHistory(
   ref: any
 ) {
   const { formData, onChange, errors = {} } = props;
+  const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(CRIMINAL_FIELD_ORDER);
 
   const initialFirDetails: FirDetail[] =
     Array.isArray(formData.firDetailsList) && formData.firDetailsList.length > 0
@@ -115,44 +134,18 @@ const CriminalHistory = forwardRef(function CriminalHistory(
     </div>
   );
 
-  useImperativeHandle(ref, () => ({
-    focusFirstInvalid: () => {
-      const firstKey = Object.keys(errors).find(key => !!errors[key]);
-      if (firstKey) {
-        // Try exact match first
-        let el = document.getElementById(firstKey);
-        // Map error keys to their actual input name prefixes for FIR detail fields
-        // where the error key differs from the input name
-        const FIR_INPUT_PREFIX_MAP: Record<string, string> = {
-          policeStationCriminal: 'policeStation',
-          criminalUnit: 'unit',
-          criminalDistrict: 'district',
-          criminalState: 'state',
-        };
-        // If no exact match, try finding an input whose id starts with the mapped prefix
-        if (!el) {
-          const searchPrefix = FIR_INPUT_PREFIX_MAP[firstKey] || firstKey;
-          const prefixInput = document.querySelector<HTMLElement>(
-            `input[id^="${searchPrefix}-"], textarea[id^="${searchPrefix}-"]`
-          );
-          if (prefixInput) {
-            el = prefixInput;
-          }
-        }
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          try {
-            (el as HTMLElement).focus();
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    },
-  }));
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusFirstInvalid: (overrideErrors?: Record<string, string | undefined>) => {
+        triggerScrollToFirstError(overrideErrors ?? errors);
+      },
+    }),
+    [errors, triggerScrollToFirstError],
+  );
 
   return (
-    <div className='space-y-6'>
+    <div ref={formRef as React.RefObject<HTMLDivElement>} className='space-y-6'>
       <div>
         <p className='text-sm font-semibold text-gray-900 mb-4'>
           Since the license was granted or last renewed, whether the applicant has been -
@@ -165,7 +158,7 @@ const CriminalHistory = forwardRef(function CriminalHistory(
 
             {formData.convictedStatus && (
               <>
-                <div className='mt-4 space-y-4'>
+                <div ref={registerFieldRef('firDetailsList')} className='mt-4 space-y-4'>
                   {initialFirDetails.map((item, index) => (
                     <div key={item.id} className='rounded-lg border border-gray-200 p-4'>
                       <div className='flex items-center justify-between gap-4 mb-4'>
@@ -183,90 +176,108 @@ const CriminalHistory = forwardRef(function CriminalHistory(
                       </div>
 
                       <div className='grid grid-cols-1 md:grid-cols-3 gap-6'>
-                        <Input
-                          label='FIR Number'
-                          name={`firNumber-${item.id}`}
-                          value={item.firNumber || ''}
-                          onChange={e => updateFirDetail(item.id, 'firNumber', e.target.value)}
-                          placeholder='Enter FIR number'
-                          required
-                          error={index === 0 ? errors['firNumber'] : undefined}
-                        />
-                        <Input
-                          label='Under Section'
-                          name={`underSection-${item.id}`}
-                          value={item.underSection || ''}
-                          onChange={e => updateFirDetail(item.id, 'underSection', e.target.value)}
-                          placeholder='Enter section'
-                          required
-                          error={index === 0 ? errors['underSection'] : undefined}
-                        />
-                        <Input
-                          label='Police Station'
-                          name={`policeStation-${item.id}`}
-                          value={item.policeStation || ''}
-                          onChange={e => updateFirDetail(item.id, 'policeStation', e.target.value)}
-                          placeholder='Enter police station'
-                          required
-                          error={index === 0 ? errors['policeStationCriminal'] : undefined}
-                        />
-                        <Input
-                          label='Unit'
-                          name={`unit-${item.id}`}
-                          value={item.unit || ''}
-                          onChange={e => updateFirDetail(item.id, 'unit', e.target.value)}
-                          placeholder='Enter unit'
-                          required
-                          error={index === 0 ? errors['criminalUnit'] : undefined}
-                        />
-                        <Input
-                          label='District'
-                          name={`district-${item.id}`}
-                          value={item.district || ''}
-                          onChange={e => updateFirDetail(item.id, 'district', e.target.value)}
-                          placeholder='Enter district'
-                          required
-                          error={index === 0 ? errors['criminalDistrict'] : undefined}
-                        />
-                        <Input
-                          label='State'
-                          name={`state-${item.id}`}
-                          value={item.state || ''}
-                          onChange={e => updateFirDetail(item.id, 'state', e.target.value)}
-                          placeholder='Enter state'
-                          required
-                          error={index === 0 ? errors['criminalState'] : undefined}
-                        />
+                        <div ref={index === 0 ? registerFieldRef('firNumber') : undefined}>
+                          <Input
+                            label='FIR Number'
+                            name={`firNumber-${item.id}`}
+                            value={item.firNumber || ''}
+                            onChange={e => updateFirDetail(item.id, 'firNumber', e.target.value)}
+                            placeholder='Enter FIR number'
+                            required
+                            error={index === 0 ? errors['firNumber'] : undefined}
+                          />
+                        </div>
+                        <div ref={index === 0 ? registerFieldRef('underSection') : undefined}>
+                          <Input
+                            label='Under Section'
+                            name={`underSection-${item.id}`}
+                            value={item.underSection || ''}
+                            onChange={e => updateFirDetail(item.id, 'underSection', e.target.value)}
+                            placeholder='Enter section'
+                            required
+                            error={index === 0 ? errors['underSection'] : undefined}
+                          />
+                        </div>
+                        <div ref={index === 0 ? registerFieldRef('policeStationCriminal') : undefined}>
+                          <Input
+                            label='Police Station'
+                            name={`policeStation-${item.id}`}
+                            value={item.policeStation || ''}
+                            onChange={e => updateFirDetail(item.id, 'policeStation', e.target.value)}
+                            placeholder='Enter police station'
+                            required
+                            error={index === 0 ? errors['policeStationCriminal'] : undefined}
+                          />
+                        </div>
+                        <div ref={index === 0 ? registerFieldRef('criminalUnit') : undefined}>
+                          <Input
+                            label='Unit'
+                            name={`unit-${item.id}`}
+                            value={item.unit || ''}
+                            onChange={e => updateFirDetail(item.id, 'unit', e.target.value)}
+                            placeholder='Enter unit'
+                            required
+                            error={index === 0 ? errors['criminalUnit'] : undefined}
+                          />
+                        </div>
+                        <div ref={index === 0 ? registerFieldRef('criminalDistrict') : undefined}>
+                          <Input
+                            label='District'
+                            name={`district-${item.id}`}
+                            value={item.district || ''}
+                            onChange={e => updateFirDetail(item.id, 'district', e.target.value)}
+                            placeholder='Enter district'
+                            required
+                            error={index === 0 ? errors['criminalDistrict'] : undefined}
+                          />
+                        </div>
+                        <div ref={index === 0 ? registerFieldRef('criminalState') : undefined}>
+                          <Input
+                            label='State'
+                            name={`state-${item.id}`}
+                            value={item.state || ''}
+                            onChange={e => updateFirDetail(item.id, 'state', e.target.value)}
+                            placeholder='Enter state'
+                            required
+                            error={index === 0 ? errors['criminalState'] : undefined}
+                          />
+                        </div>
                       </div>
 
                       <div className='mt-4 grid grid-cols-1 md:grid-cols-3 gap-6'>
-                        <Input
-                          label='Offence'
-                          name={`offence-${item.id}`}
-                          value={item.offence || ''}
-                          onChange={e => updateFirDetail(item.id, 'offence', e.target.value)}
-                          placeholder='Enter offence'
-                          required
-                          error={index === 0 ? errors['offence'] : undefined}
-                        />
-                        <Input
-                          label='Sentence'
-                          name={`sentence-${item.id}`}
-                          value={item.sentence || ''}
-                          onChange={e => updateFirDetail(item.id, 'sentence', e.target.value)}
-                          placeholder='Enter sentence'
-                          required
-                          error={index === 0 ? errors['sentence'] : undefined}
-                        />
-                        <Input
-                          label='Date of Sentence'
-                          type='date'
-                          name={`sentenceDate-${item.id}`}
-                          value={item.sentenceDate || ''}
-                          onChange={e => updateFirDetail(item.id, 'sentenceDate', e.target.value)}
-                          required
-                          error={index === 0 ? errors['sentenceDate'] : undefined}
-                        />
+                        <div ref={index === 0 ? registerFieldRef('offence') : undefined}>
+                          <Input
+                            label='Offence'
+                            name={`offence-${item.id}`}
+                            value={item.offence || ''}
+                            onChange={e => updateFirDetail(item.id, 'offence', e.target.value)}
+                            placeholder='Enter offence'
+                            required
+                            error={index === 0 ? errors['offence'] : undefined}
+                          />
+                        </div>
+                        <div ref={index === 0 ? registerFieldRef('sentence') : undefined}>
+                          <Input
+                            label='Sentence'
+                            name={`sentence-${item.id}`}
+                            value={item.sentence || ''}
+                            onChange={e => updateFirDetail(item.id, 'sentence', e.target.value)}
+                            placeholder='Enter sentence'
+                            required
+                            error={index === 0 ? errors['sentence'] : undefined}
+                          />
+                        </div>
+                        <div ref={index === 0 ? registerFieldRef('sentenceDate') : undefined}>
+                          <Input
+                            label='Date of Sentence'
+                            type='date'
+                            name={`sentenceDate-${item.id}`}
+                            value={item.sentenceDate || ''}
+                            onChange={e => updateFirDetail(item.id, 'sentenceDate', e.target.value)}
+                            required
+                            error={index === 0 ? errors['sentenceDate'] : undefined}
+                          />
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -294,24 +305,28 @@ const CriminalHistory = forwardRef(function CriminalHistory(
             {radioGroup('bondStatus', formData.bondStatus)}
             {formData.bondStatus && (
               <div className='mt-4 grid grid-cols-1 md:grid-cols-2 gap-6'>
-                <Input
-                  label='Date of Sentence'
-                  type='date'
-                  name='bondSentenceDate'
-                  value={formData.bondSentenceDate || ''}
-                  onChange={onChange}
-                  required
-                  error={errors['bondSentenceDate']}
-                />
-                <Input
-                  label='Period of which bond'
-                  name='bondPeriod'
-                  value={formData.bondPeriod || ''}
-                  onChange={onChange}
-                  placeholder='Enter period'
-                  required
-                  error={errors['bondPeriod']}
-                />
+                <div ref={registerFieldRef('bondSentenceDate')}>
+                  <Input
+                    label='Date of Sentence'
+                    type='date'
+                    name='bondSentenceDate'
+                    value={formData.bondSentenceDate || ''}
+                    onChange={onChange}
+                    required
+                    error={errors['bondSentenceDate']}
+                  />
+                </div>
+                <div ref={registerFieldRef('bondPeriod')}>
+                  <Input
+                    label='Period of which bond'
+                    name='bondPeriod'
+                    value={formData.bondPeriod || ''}
+                    onChange={onChange}
+                    placeholder='Enter period'
+                    required
+                    error={errors['bondPeriod']}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -324,24 +339,28 @@ const CriminalHistory = forwardRef(function CriminalHistory(
             {radioGroup('prohibitedStatus', formData.prohibitedStatus)}
             {formData.prohibitedStatus && (
               <div className='mt-4 grid grid-cols-1 md:grid-cols-2 gap-6'>
-                <Input
-                  label='Date of Sentence'
-                  type='date'
-                  name='prohibitedSentenceDate'
-                  value={formData.prohibitedSentenceDate || ''}
-                  onChange={onChange}
-                  required
-                  error={errors['prohibitedSentenceDate']}
-                />
-                <Input
-                  label='Period of which bound'
-                  name='prohibitedPeriod'
-                  value={formData.prohibitedPeriod || ''}
-                  onChange={onChange}
-                  placeholder='Enter period'
-                  required
-                  error={errors['prohibitedPeriod']}
-                />
+                <div ref={registerFieldRef('prohibitedSentenceDate')}>
+                  <Input
+                    label='Date of Sentence'
+                    type='date'
+                    name='prohibitedSentenceDate'
+                    value={formData.prohibitedSentenceDate || ''}
+                    onChange={onChange}
+                    required
+                    error={errors['prohibitedSentenceDate']}
+                  />
+                </div>
+                <div ref={registerFieldRef('prohibitedPeriod')}>
+                  <Input
+                    label='Period of which bound'
+                    name='prohibitedPeriod'
+                    value={formData.prohibitedPeriod || ''}
+                    onChange={onChange}
+                    placeholder='Enter period'
+                    required
+                    error={errors['prohibitedPeriod']}
+                  />
+                </div>
               </div>
             )}
           </div>

@@ -3,6 +3,29 @@ import { Input, TextArea } from '../../elements/Input';
 import { Checkbox } from '../../elements/Checkbox';
 import { LocationHierarchy } from '../../elements/LocationHierarchy';
 import { getUserFromCookie } from '../../../../utils/authCookies';
+import { useScrollToFirstError } from '../../../../utils/scrollToFirstError';
+
+const ADDRESS_FIELD_ORDER: readonly string[] = [
+  'presentAddress',
+  'presentState',
+  'presentDistrict',
+  'presentRangeOffice',
+  'presentZone',
+  'presentDivision',
+  'presentPoliceStation',
+  'residingSince',
+  'permanentAddress',
+  'permanentState',
+  'permanentDistrict',
+  'permanentRangeOffice',
+  'permanentZone',
+  'permanentDivision',
+  'permanentPoliceStation',
+  'officePhone',
+  'residencePhone',
+  'officeMobile',
+  'alternativeMobile',
+];
 
 // Get user location data for pre-filling
 const getUserLocationDefaults = () => {
@@ -47,6 +70,7 @@ const AddressDetailsSection = forwardRef(function AddressDetailsSection(
 ) {
   const { formData, onChange, errors = {} } = props;
   const [isZSRole, setIsZSRole] = useState(false);
+  const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(ADDRESS_FIELD_ORDER);
 
   useEffect(() => {
     const userData = getUserFromCookie();
@@ -128,23 +152,20 @@ const AddressDetailsSection = forwardRef(function AddressDetailsSection(
     onChange
   ]);
 
-  useImperativeHandle(ref, () => ({
-    focusFirstInvalid: () => {
-      const firstKey = Object.keys(errors).find(k => !!errors[k]);
-      if (firstKey) {
-        const el = document.getElementById(firstKey);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          try { (el as HTMLElement).focus(); } catch { /* ignore */ }
-        }
-      }
-    },
-  }));
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusFirstInvalid: (overrideErrors?: Record<string, string | undefined>) => {
+        triggerScrollToFirstError(overrideErrors ?? errors);
+      },
+    }),
+    [errors, triggerScrollToFirstError],
+  );
 
   return (
-    <div className='space-y-4'>
+    <div ref={formRef as React.RefObject<HTMLDivElement>} className='space-y-4'>
       <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-        <div className='md:col-span-2'>
+        <div ref={registerFieldRef('presentAddress')} className='md:col-span-2'>
           <TextArea label='Present Address' name='presentAddress' value={formData.presentAddress || ''} onChange={onChange} rows={2} required error={errors['presentAddress']} />
         </div>
 
@@ -175,10 +196,11 @@ const AddressDetailsSection = forwardRef(function AddressDetailsSection(
               rangeOffice: isZSRole,
               zone: isZSRole
             }}
+            registerFieldRef={registerFieldRef}
           />
         </div>
 
-        <div>
+        <div ref={registerFieldRef('residingSince')}>
           <Input 
             label='Residing Since' 
             type='date' 
@@ -197,7 +219,7 @@ const AddressDetailsSection = forwardRef(function AddressDetailsSection(
 
         {!formData.sameAsPresent && (
           <>
-            <div>
+            <div ref={registerFieldRef('permanentAddress')}>
               <TextArea label='Permanent Address' name='permanentAddress' value={formData.permanentAddress || ''} onChange={onChange} rows={2} required error={errors['permanentAddress']} />
             </div>
 
@@ -222,6 +244,7 @@ const AddressDetailsSection = forwardRef(function AddressDetailsSection(
                 onChange={(field, value) => onChange({ target: { name: field, value } })}
                 required
                 errors={errors as Record<string, string>}
+                registerFieldRef={registerFieldRef}
               />
             </div>
 
@@ -229,42 +252,50 @@ const AddressDetailsSection = forwardRef(function AddressDetailsSection(
         )}
 
         {/* Contact Numbers */}
-        <Input
-          label='Office Phone'
-          name='officePhone'
-          value={formData.officePhone || ''}
-          onChange={onChange}
-          placeholder='Enter office phone'
-          error={errors['officePhone']}
-        />
+        <div ref={registerFieldRef('officePhone')}>
+          <Input
+            label='Office Phone'
+            name='officePhone'
+            value={formData.officePhone || ''}
+            onChange={onChange}
+            placeholder='Enter office phone'
+            error={errors['officePhone']}
+          />
+        </div>
 
-        <Input
-          label='Residence Phone'
-          name='residencePhone'
-          value={formData.residencePhone || ''}
-          onChange={onChange}
-          placeholder='Enter residence phone'
-          required
-          error={errors['residencePhone']}
-        />
+        <div ref={registerFieldRef('residencePhone')}>
+          <Input
+            label='Residence Phone'
+            name='residencePhone'
+            value={formData.residencePhone || ''}
+            onChange={onChange}
+            placeholder='Enter residence phone'
+            required
+            error={errors['residencePhone']}
+          />
+        </div>
 
-        <Input
-          label='Office Mobile'
-          name='officeMobile'
-          value={formData.officeMobile || ''}
-          onChange={onChange}
-          placeholder='Enter office mobile'
-          error={errors['officeMobile']}
-        />
+        <div ref={registerFieldRef('officeMobile')}>
+          <Input
+            label='Office Mobile'
+            name='officeMobile'
+            value={formData.officeMobile || ''}
+            onChange={onChange}
+            placeholder='Enter office mobile'
+            error={errors['officeMobile']}
+          />
+        </div>
 
-        <Input
-          label='Alternative Mobile'
-          name='alternativeMobile'
-          value={formData.alternativeMobile || ''}
-          onChange={onChange}
-          placeholder='Enter alternative mobile'
-          error={errors['alternativeMobile']}
-        />
+        <div ref={registerFieldRef('alternativeMobile')}>
+          <Input
+            label='Alternative Mobile'
+            name='alternativeMobile'
+            value={formData.alternativeMobile || ''}
+            onChange={onChange}
+            placeholder='Enter alternative mobile'
+            error={errors['alternativeMobile']}
+          />
+        </div>
       </div>
     </div>
   );

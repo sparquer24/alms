@@ -18,6 +18,9 @@ import MantraSDKService from '../../../services/mantraSDKService';
 import BiometricAPIService from '../../../services/biometricAPIService';
 import { BiometricPhotoCaptureModal } from '../biometric/BiometricPhotoCaptureModal';
 import { useFaceDetection } from '../../../hooks/useFaceDetection';
+import { useScrollToFirstError } from '../../../utils/scrollToFirstError';
+
+const BIOMETRIC_FIELD_ORDER: readonly string[] = ['photograph'];
 import { FaceDetectionBanner } from '../biometric/FaceDetectionBanner';
 
 type BiometricForm = {
@@ -37,6 +40,7 @@ const initialState: BiometricForm = {
 const BiometricInformation = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(BIOMETRIC_FIELD_ORDER);
   const applicantId = searchParams?.get('applicantId') || searchParams?.get('id') || null;
   // Preserve the original query key used so we don't change `applicantId` -> `id` unexpectedly
   const queryIdKey = searchParams?.get('applicantId')
@@ -573,10 +577,11 @@ const BiometricInformation = () => {
     // Ensure photograph is uploaded and submitted
     if (!photoSubmitted) {
       if (photoPreview || form.photograph) {
-        toast.warning('Please click the "Submit Photo" button to upload your photograph before proceeding.');
+        toast.warning('Please upload your photograph before proceeding.');
       } else {
         toast.error('Photograph is required. Please capture using webcam or upload a file.');
       }
+      triggerScrollToFirstError({ photograph: 'Photograph is required.' });
       return;
     }
 
@@ -1095,7 +1100,7 @@ const BiometricInformation = () => {
   };
 
   return (
-    <form className='p-6 space-y-6'>
+    <form ref={formRef} className='p-6 space-y-6'>
       <FormStepHeader
         title="Biometric Information"
         subtitle="Capture or upload applicant photograph and thumbprint biometrics via Mantra device or manual upload."
@@ -1406,7 +1411,7 @@ const BiometricInformation = () => {
       </div>
 
       {/* 🔹 Photograph Section */}
-      <div className='bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden p-6'>
+      <div ref={registerFieldRef('photograph')} className='bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden p-6'>
         <div className='flex items-center space-x-2 mb-4 border-b border-gray-100 pb-3'>
           <span className='text-xl'>📸</span>
           <h3 className='text-lg font-bold text-gray-800'>Photograph Capture & Upload</h3>

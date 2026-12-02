@@ -13,6 +13,7 @@ import { usePrefilledDocumentSync } from '../../../../hooks/usePrefilledDocument
 import { DocumentValidationService, DocumentValidationResult } from '../../../../services/documentValidationService';
 import { DocumentValidationBadge } from '../../../forms/elements/DocumentValidationBadge';
 import { WarningAlertModal } from '../../../forms/elements/WarningAlertModal';
+import { useScrollToFirstError } from '../../../../utils/scrollToFirstError';
 
 type ErrorsMap = Record<string, string | undefined>;
 
@@ -45,6 +46,8 @@ const DOCUMENT_FIELDS: { key: string; label: string; required?: boolean }[] = [
   { key: 'existingArmsLicenseUploaded', label: 'Existing Arms License (license being renewed)' },
   { key: 'safeCustodyUploaded', label: 'Safe custody (optional)' },
 ];
+
+const DOCUMENTS_FIELD_ORDER: readonly string[] = DOCUMENT_FIELDS.map((f) => f.key);
 
 /**
  * Determine the file type label from the file object.
@@ -85,6 +88,7 @@ const DocumentsSection = forwardRef(function DocumentsSection(
   ref: any,
 ) {
   const { formData, renewalId, onPatch, onError, onStatus, errors = {}, isReadOnly = false, onReload } = props;
+  const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(DOCUMENTS_FIELD_ORDER);
   const [deletingFileId, setDeletingFileId] = useState<number | null>(null);
   const [fileSizeErrors, setFileSizeErrors] = useState<Record<string, string>>({});
   const [docValidationErrors, setDocValidationErrors] = useState<Record<string, string>>({});
@@ -109,18 +113,16 @@ const DocumentsSection = forwardRef(function DocumentsSection(
     return merged;
   }, [errors, fileSizeErrors, docValidationErrors]);
 
-  useImperativeHandle(ref, () => ({
-    focusFirstInvalid: () => {
-      const firstKey = Object.keys(combinedErrors).find((key) => !!combinedErrors[key]);
-      if (firstKey) {
-        const el = document.getElementById(firstKey);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          try { (el as HTMLElement).focus(); } catch { /* ignore */ }
-        }
-      }
-    },
-  }));
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusFirstInvalid: (overrideErrors?: Record<string, string | undefined>) => {
+        const merged = overrideErrors ? { ...combinedErrors, ...overrideErrors } : combinedErrors;
+        triggerScrollToFirstError(merged);
+      },
+    }),
+    [combinedErrors, triggerScrollToFirstError],
+  );
 
   const { isSyncingPrefilled } = usePrefilledDocumentSync(
     renewalId,
@@ -298,7 +300,7 @@ const DocumentsSection = forwardRef(function DocumentsSection(
   };
 
   return (
-    <div className='space-y-4'>
+    <div ref={formRef as React.RefObject<HTMLDivElement>} className='space-y-4'>
       <p className='text-sm font-medium'>Claims for special consideration for obtaining the license, if any</p>
       <p className='text-xs text-gray-500'>(attach documentary evidence)</p>
 
@@ -328,7 +330,7 @@ const DocumentsSection = forwardRef(function DocumentsSection(
           const fieldError = combinedErrors[key];
 
           return (
-            <div key={key} id={key}>
+            <div key={key} id={key} ref={registerFieldRef(key)}>
               {/* Upload loading state: show spinner indicator */}
               {isUploading && (
                 <div className='mb-2 flex items-center gap-2 text-xs text-blue-600'>

@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Input } from '../elements/Input';
 import { FormStepHeader } from '../elements/FormStepHeader';
 import FormFooter from '../elements/footer';
@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useApplicationForm } from '../../../hooks/useApplicationForm';
 import { FORM_ROUTES } from '../../../config/formRoutes';
 import { validateText, validateGeneralText, validateDate, filterText, filterAlphaNumeric } from '../../../utils/validation';
+import { useScrollToFirstError } from '../../../utils/scrollToFirstError';
 
 const initialProvision = {
 	firNumber: '',
@@ -336,6 +337,27 @@ const CriminalHistory = () => {
 	const isFormValid =
 		Object.keys(validateCriminalHistory({ criminalHistories: getTransformedHistory() })).length === 0;
 
+	const criminalFieldOrder = useMemo(() => {
+		const order: string[] = ['conviction_general'];
+		provisions.forEach((_, idx) => {
+			order.push(
+				`firNumber_${idx}`,
+				`underSection_${idx}`,
+				`policeStation_${idx}`,
+				`unit_${idx}`,
+				`district_${idx}`,
+				`state_${idx}`,
+				`offence_${idx}`,
+				`sentence_${idx}`,
+				`dateOfSentence_${idx}`,
+			);
+		});
+		order.push('bondDate', 'bondPeriod', 'prohibitionDate', 'prohibitionPeriod');
+		return order;
+	}, [provisions]);
+
+	const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(criminalFieldOrder);
+
 	const handleSaveToDraft = async () => {
 		const criminalHistories = getTransformedHistory();
 
@@ -362,10 +384,13 @@ const CriminalHistory = () => {
 			...form,
 			criminalHistories
 		};
-		
+
+		const errors = validateCriminalHistory(formDataToSave);
 		const savedApplicantId = await saveFormData(undefined, formDataToSave, true);
-		
-		if (savedApplicantId) {
+
+		if (!savedApplicantId && Object.keys(errors).length > 0) {
+			triggerScrollToFirstError(errors);
+		} else if (savedApplicantId) {
 			navigateToNext(FORM_ROUTES.LICENSE_HISTORY, savedApplicantId);
 		}
 		
@@ -388,7 +413,7 @@ const CriminalHistory = () => {
 	}
 
 	return (
-		<form className="p-6">
+		<form ref={formRef} className="p-6">
 			<FormStepHeader
 				title="Criminal History"
 				subtitle="Disclose any past convictions, bond executions, or prohibitions under the Arms Act."
@@ -475,7 +500,7 @@ const CriminalHistory = () => {
 				</div>
 				
 				{fieldErrors.conviction_general && (
-					<div className="flex items-center gap-1.5 text-red-600 text-xs font-medium mb-4 animate-fadeIn">
+					<div ref={registerFieldRef('conviction_general')} className="flex items-center gap-1.5 text-red-600 text-xs font-medium mb-4 animate-fadeIn">
 						<svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
 							<path
 								fillRule="evenodd"
@@ -491,102 +516,120 @@ const CriminalHistory = () => {
 					<div key={idx} className="mb-6 border-b pb-4">
 						<div className="font-medium mb-2">{idx === 0 ? 'i. Provisions to Enter–' : `ii. Provisions to Enter–`}</div>
 						<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-2">
-							<Input 
-								label="FIR Number" 
-								name="firNumber" 
-								value={prov.firNumber} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., FIR 2023001" 
-								error={fieldErrors[`firNumber_${idx}`]}
-								required
-							/>
-							<Input 
-								label="Under Section" 
-								name="underSection" 
-								value={prov.underSection} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., Section 302 IPC" 
-								error={fieldErrors[`underSection_${idx}`]}
-								required
-							/>
-							<Input 
-								label="Police Station" 
-								name="policeStation" 
-								value={prov.policeStation} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., Saifabad PS" 
-								error={fieldErrors[`policeStation_${idx}`]}
-								required
-							/>
+							<div ref={registerFieldRef(`firNumber_${idx}`)}>
+								<Input 
+									label="FIR Number" 
+									name="firNumber" 
+									value={prov.firNumber} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., FIR 2023001" 
+									error={fieldErrors[`firNumber_${idx}`]}
+									required
+								/>
+							</div>
+							<div ref={registerFieldRef(`underSection_${idx}`)}>
+								<Input 
+									label="Under Section" 
+									name="underSection" 
+									value={prov.underSection} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., Section 302 IPC" 
+									error={fieldErrors[`underSection_${idx}`]}
+									required
+								/>
+							</div>
+							<div ref={registerFieldRef(`policeStation_${idx}`)}>
+								<Input 
+									label="Police Station" 
+									name="policeStation" 
+									value={prov.policeStation} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., Saifabad PS" 
+									error={fieldErrors[`policeStation_${idx}`]}
+									required
+								/>
+							</div>
 						</div>
 						<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-2">
-							<Input 
-								label="Unit" 
-								name="unit" 
-								value={prov.unit} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., Central Zone" 
-								error={fieldErrors[`unit_${idx}`]}
-								required
-							/>
-							<Input 
-								label="District" 
-								name="district" 
-								value={prov.district} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., Hyderabad" 
-								error={fieldErrors[`district_${idx}`]}
-								required
-							/>
-							<Input 
-								label="State" 
-								name="state" 
-								value={prov.state} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., Telangana" 
-								error={fieldErrors[`state_${idx}`]}
-								required
-							/>
+							<div ref={registerFieldRef(`unit_${idx}`)}>
+								<Input 
+									label="Unit" 
+									name="unit" 
+									value={prov.unit} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., Central Zone" 
+									error={fieldErrors[`unit_${idx}`]}
+									required
+								/>
+							</div>
+							<div ref={registerFieldRef(`district_${idx}`)}>
+								<Input 
+									label="District" 
+									name="district" 
+									value={prov.district} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., Hyderabad" 
+									error={fieldErrors[`district_${idx}`]}
+									required
+								/>
+							</div>
+							<div ref={registerFieldRef(`state_${idx}`)}>
+								<Input 
+									label="State" 
+									name="state" 
+									value={prov.state} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., Telangana" 
+									error={fieldErrors[`state_${idx}`]}
+									required
+								/>
+							</div>
 						</div>
 						<div className="font-medium mb-2">If Yes details thereof-</div>
 						<div className="grid grid-cols-3 gap-6 mb-2">
-							<Input 
-								label="Offence" 
-								name="offence" 
-								value={prov.offence} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., Arms Act Violation" 
-								error={fieldErrors[`offence_${idx}`]}
-								required
-							/>
-							<Input 
-								label="Sentence" 
-								name="sentence" 
-								value={prov.sentence} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="e.g., 6 Months Imprisonment" 
-								error={fieldErrors[`sentence_${idx}`]}
-								required
-							/>
-							<Input 
-								label="Date of Sentence" 
-								name="dateOfSentence" 
-								type="date" 
-								value={prov.dateOfSentence} 
-								onChange={e => handleProvisionChange(idx, e)} 
-								onBlur={e => handleProvisionBlur(idx, e)}
-								placeholder="DD/MM/YYYY" 
-								error={fieldErrors[`dateOfSentence_${idx}`]}
-								required
-							/>
+							<div ref={registerFieldRef(`offence_${idx}`)}>
+								<Input 
+									label="Offence" 
+									name="offence" 
+									value={prov.offence} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., Arms Act Violation" 
+									error={fieldErrors[`offence_${idx}`]}
+									required
+								/>
+							</div>
+							<div ref={registerFieldRef(`sentence_${idx}`)}>
+								<Input 
+									label="Sentence" 
+									name="sentence" 
+									value={prov.sentence} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="e.g., 6 Months Imprisonment" 
+									error={fieldErrors[`sentence_${idx}`]}
+									required
+								/>
+							</div>
+							<div ref={registerFieldRef(`dateOfSentence_${idx}`)}>
+								<Input 
+									label="Date of Sentence" 
+									name="dateOfSentence" 
+									type="date" 
+									value={prov.dateOfSentence} 
+									onChange={e => handleProvisionChange(idx, e)} 
+									onBlur={e => handleProvisionBlur(idx, e)}
+									placeholder="DD/MM/YYYY" 
+									error={fieldErrors[`dateOfSentence_${idx}`]}
+									required
+								/>
+							</div>
 						</div>
 						<div className="flex gap-2 mt-2">
 							<button type="button" className="bg-blue-900 text-white px-4 py-1 rounded flex items-center gap-1" onClick={addProvision}>
@@ -637,27 +680,31 @@ const CriminalHistory = () => {
 				</div>
 				{bond === 'yes' && (
 					<div className="grid grid-cols-2 gap-6 mb-2">
-						<Input 
-							label="Date of Sentence" 
-							name="dateOfSentence" 
-							type="date" 
-							value={bondDetails.dateOfSentence} 
-							onChange={e => handleBondChange('dateOfSentence', e.target.value)} 
-							onBlur={e => handleBondBlur('dateOfSentence', e)}
-							placeholder="DD/MM/YYYY" 
-							error={fieldErrors.bondDate}
-							required
-						/>
-						<Input 
-							label="Period of which bound" 
-							name="period" 
-							value={bondDetails.period} 
-							onChange={e => handleBondChange('period', e.target.value)} 
-							onBlur={e => handleBondBlur('period', e)}
-							placeholder="e.g., 12 Months" 
-							error={fieldErrors.bondPeriod}
-							required
-						/>
+						<div ref={registerFieldRef('bondDate')}>
+							<Input 
+								label="Date of Sentence" 
+								name="dateOfSentence" 
+								type="date" 
+								value={bondDetails.dateOfSentence} 
+								onChange={e => handleBondChange('dateOfSentence', e.target.value)} 
+								onBlur={e => handleBondBlur('dateOfSentence', e)}
+								placeholder="DD/MM/YYYY" 
+								error={fieldErrors.bondDate}
+								required
+							/>
+						</div>
+						<div ref={registerFieldRef('bondPeriod')}>
+							<Input 
+								label="Period of which bound" 
+								name="period" 
+								value={bondDetails.period} 
+								onChange={e => handleBondChange('period', e.target.value)} 
+								onBlur={e => handleBondBlur('period', e)}
+								placeholder="e.g., 12 Months" 
+								error={fieldErrors.bondPeriod}
+								required
+							/>
+						</div>
 					</div>
 				)}
 			</div>
@@ -697,27 +744,31 @@ const CriminalHistory = () => {
 				</div>
 				{prohibited === 'yes' && (
 					<div className="grid grid-cols-2 gap-6 mb-2">
-						<Input 
-							label="Date of Sentence" 
-							name="dateOfSentence" 
-							type="date" 
-							value={prohibitedDetails.dateOfSentence} 
-							onChange={e => handleProhibitedChange('dateOfSentence', e.target.value)} 
-							onBlur={e => handleProhibitedBlur('dateOfSentence', e)}
-							placeholder="DD/MM/YYYY" 
-							error={fieldErrors.prohibitionDate}
-							required
-						/>
-						<Input 
-							label="Period of which bound" 
-							name="period" 
-							value={prohibitedDetails.period} 
-							onChange={e => handleProhibitedChange('period', e.target.value)} 
-							onBlur={e => handleProhibitedBlur('period', e)}
-							placeholder="e.g., 24 Months" 
-							error={fieldErrors.prohibitionPeriod}
-							required
-						/>
+						<div ref={registerFieldRef('prohibitionDate')}>
+							<Input 
+								label="Date of Sentence" 
+								name="dateOfSentence" 
+								type="date" 
+								value={prohibitedDetails.dateOfSentence} 
+								onChange={e => handleProhibitedChange('dateOfSentence', e.target.value)} 
+								onBlur={e => handleProhibitedBlur('dateOfSentence', e)}
+								placeholder="DD/MM/YYYY" 
+								error={fieldErrors.prohibitionDate}
+								required
+							/>
+						</div>
+						<div ref={registerFieldRef('prohibitionPeriod')}>
+							<Input 
+								label="Period of which bound" 
+								name="period" 
+								value={prohibitedDetails.period} 
+								onChange={e => handleProhibitedChange('period', e.target.value)} 
+								onBlur={e => handleProhibitedBlur('period', e)}
+								placeholder="e.g., 24 Months" 
+								error={fieldErrors.prohibitionPeriod}
+								required
+							/>
+						</div>
 					</div>
 				)}
 			</div>
@@ -727,7 +778,6 @@ const CriminalHistory = () => {
 				onNext={handleNext}
 				onPrevious={handlePrevious}
 				isLoading={isSubmitting}
-				disableActions={!isFormValid}
 				errors={fieldErrors}
 			/>
 		</form>

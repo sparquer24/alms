@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'react-toastify';
 import { FormSkeleton } from '../elements/FormSkeleton';
 import { FormStepHeader } from '../elements/FormStepHeader';
 import FormFooter from '../elements/footer';
@@ -11,6 +12,17 @@ import { FORM_ROUTES } from '../../../config/formRoutes';
 import { DocumentValidationService, DocumentValidationResult } from '../../../services/documentValidationService';
 import { DocumentValidationBadge } from '../elements/DocumentValidationBadge';
 import { WarningAlertModal } from '../elements/WarningAlertModal';
+import { useScrollToFirstError } from '../../../utils/scrollToFirstError';
+
+const DOCUMENT_TYPES_ORDER: readonly string[] = [
+	'Aadhar Card',
+	'PAN Card',
+	'Training certificate',
+	'Medical Reports',
+	'Other state Arms License',
+	'Existing Arms License',
+	'Safe custody',
+];
 
 type UploadedFile = {
 	file: File;
@@ -28,6 +40,7 @@ const initialState = {
 
 const DocumentsUpload = () => {
    const router = useRouter();
+   const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(DOCUMENT_TYPES_ORDER);
    
    // Use the application form hook for proper state management and navigation
    const {
@@ -58,8 +71,12 @@ const DocumentsUpload = () => {
 	   'Existing Arms License',
 	   'Safe custody'
    ];
-   // Documents that are mandatory before proceeding
-   const requiredDocuments = ['Aadhar Card', 'PAN Card'];
+	// Documents that are mandatory before proceeding
+	const requiredDocuments = ['Aadhar Card', 'PAN Card'];
+	const requiredDocumentLabels: Record<string, string> = {
+		'Aadhar Card': 'Aadhaar Card',
+		'PAN Card': 'PAN Card',
+	};
    const [files, setFiles] = useState<{ [key: string]: UploadedFile[] }>({});
    const [fileError, setFileError] = useState<{ [key: string]: string }>({});
    const [previewDocument, setPreviewDocument] = useState<{ url: string; name: string; type: string } | null>(null);
@@ -353,16 +370,27 @@ const DocumentsUpload = () => {
 
 	const handleNext = async () => {
 		// Ensure required documents are uploaded (uploaded === true)
-		let hasMissingRequired = false;
+		const missingErrors: Record<string, string> = {};
 		for (const req of requiredDocuments) {
 			const docFiles = files[req] || [];
 			const uploadedCount = docFiles.filter(f => f.uploaded).length;
 			if (uploadedCount === 0) {
-				setFileError(prev => ({ ...prev, [req]: 'This document is required before proceeding.' }));
-				hasMissingRequired = true;
+				const docLabel = requiredDocumentLabels[req] || req;
+				missingErrors[req] = `${docLabel} is required before proceeding.`;
 			}
 		}
-		if (hasMissingRequired) {
+
+		const mergedErrors = { ...fileError, ...missingErrors };
+		const hasMissingRequired = Object.keys(missingErrors).length > 0;
+		const hasExistingErrors = Object.values(fileError).some(msg => Boolean(msg && msg.trim()));
+		if (hasMissingRequired || hasExistingErrors) {
+			if (hasMissingRequired) {
+				setFileError(prev => ({ ...prev, ...missingErrors }));
+			}
+			toast.error('Please fix validation errors in this section before marking it complete.', {
+				toastId: 'documents-upload-validation-error',
+			});
+			triggerScrollToFirstError(mergedErrors);
 			return;
 		}
 
@@ -388,7 +416,7 @@ const DocumentsUpload = () => {
 	}
 
 	return (
-		<form className="p-6">
+		<form ref={formRef} className="p-6">
 			<FormStepHeader
 				title="Documents Upload"
 				subtitle="Upload all required supporting documents (Identity Proof, Address Proof, Age Proof, Medical Certificate, etc.)."
@@ -458,7 +486,7 @@ const DocumentsUpload = () => {
 				<div className="text-xs mb-2">(attach documentary evidence)</div>
 				<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 					{documentTypes.map((docType) => (
-						<div key={docType} className="mb-2 border-2 border-dashed border-blue-300 rounded-lg p-2">
+						<div key={docType} ref={registerFieldRef(docType)} className="mb-2 border-2 border-dashed border-blue-300 rounded-lg p-2">
 									<div className="font-semibold mb-1">
 										{docType}
 										{requiredDocuments.includes(docType) ? (

@@ -2188,6 +2188,7 @@ function RenewalFormPageContent() {
   const criminalSectionRef = React.useRef<any>(null);
   const licenseHistorySectionRef = React.useRef<any>(null);
   const licenseDetailsSectionRef = React.useRef<any>(null);
+  const biometricSectionRef = React.useRef<any>(null);
   const documentsSectionRef = React.useRef<any>(null);
   const declarationSectionRef = React.useRef<any>(null);
   const hasInitializedRef = React.useRef(false);
@@ -2719,7 +2720,8 @@ function RenewalFormPageContent() {
 
   const scheduleSectionFocus = (
     sectionRef: React.RefObject<any>,
-    sectionKey?: (typeof STEP_KEYS)[number]
+    sectionKey?: (typeof STEP_KEYS)[number],
+    sectionErrors?: Record<string, string>
   ) => {
     if (sectionKey) {
       setCurrentStepIndex(STEP_KEYS.indexOf(sectionKey));
@@ -2727,7 +2729,7 @@ function RenewalFormPageContent() {
 
     setTimeout(() => {
       try {
-        sectionRef.current?.focusFirstInvalid();
+        sectionRef.current?.focusFirstInvalid(sectionErrors);
       } catch {
         // ignore if section not mounted yet
       }
@@ -3751,7 +3753,7 @@ function RenewalFormPageContent() {
       sectionErrors = validateAddressDetails(formData);
       if (Object.keys(sectionErrors).length > 0) {
         setAddressErrors(sectionErrors);
-        scheduleSectionFocus(addressSectionRef, 'address');
+        scheduleSectionFocus(addressSectionRef, 'address', sectionErrors);
       }
     } else if (sectionKey === 'occupation') {
       sectionErrors = validateOccupationDetails(formData);
@@ -3763,7 +3765,7 @@ function RenewalFormPageContent() {
       sectionErrors = validateCriminalHistory(formData);
       if (Object.keys(sectionErrors).length > 0) {
         setCriminalErrors(sectionErrors);
-        scheduleSectionFocus(criminalSectionRef, 'criminal');
+        scheduleSectionFocus(criminalSectionRef, 'criminal', sectionErrors);
       }
     } else if (sectionKey === 'licenseDetails') {
       sectionErrors = validateLicenseDetails(formData);
@@ -3780,16 +3782,19 @@ function RenewalFormPageContent() {
       sectionErrors = validateLicenseHistory(formData);
       if (Object.keys(sectionErrors).length > 0) {
         setLicenseHistoryErrors(sectionErrors);
-        scheduleSectionFocus(licenseHistorySectionRef, 'licenseHistory');
+        scheduleSectionFocus(licenseHistorySectionRef, 'licenseHistory', sectionErrors);
       }
     } else if (sectionKey === 'biometric') {
       sectionErrors = validateBiometric(formData);
-      if (Object.keys(sectionErrors).length > 0) setBiometricErrors(sectionErrors);
+      if (Object.keys(sectionErrors).length > 0) {
+        setBiometricErrors(sectionErrors);
+        scheduleSectionFocus(biometricSectionRef, 'biometric', sectionErrors);
+      }
     } else if (sectionKey === 'documents') {
       sectionErrors = validateDocumentsUpload(formData);
       if (Object.keys(sectionErrors).length > 0) {
         setDocumentsErrors(sectionErrors);
-        scheduleSectionFocus(documentsSectionRef, 'documents');
+        scheduleSectionFocus(documentsSectionRef, 'documents', sectionErrors);
       }
     }
 
@@ -3952,7 +3957,7 @@ function RenewalFormPageContent() {
       const addressValidationErrors = validateAddressDetails(formData);
       if (Object.keys(addressValidationErrors).length > 0) {
         setAddressErrors(addressValidationErrors);
-        scheduleSectionFocus(addressSectionRef, 'address');
+        scheduleSectionFocus(addressSectionRef, 'address', addressValidationErrors);
         setError('Please fix validation errors in Address Details before continuing.');
         return false;
       }
@@ -3988,7 +3993,7 @@ function RenewalFormPageContent() {
       const documentsValidationErrors = validateDocumentsUpload(formData);
       if (Object.keys(documentsValidationErrors).length > 0) {
         setDocumentsErrors(documentsValidationErrors);
-        scheduleSectionFocus(documentsSectionRef, 'documents');
+        scheduleSectionFocus(documentsSectionRef, 'documents', documentsValidationErrors);
         setError('Please upload required documents before continuing.');
         return false;
       }
@@ -4175,7 +4180,7 @@ function RenewalFormPageContent() {
     scrollToSectionTop(firstInvalid.key);
     setTimeout(() => {
       try {
-        firstInvalid.ref.current?.focusFirstInvalid();
+        firstInvalid.ref.current?.focusFirstInvalid(firstInvalid.errors);
       } catch {
         /* ignore if the section is not mounted yet */
       }
@@ -5155,6 +5160,7 @@ function RenewalFormPageContent() {
 
                 {currentStepIndex === 6 && (
                   <BiometricInformation
+                    ref={biometricSectionRef}
                     formData={formData}
                     renewalId={activeRenewalId}
                     onChange={handleChange}

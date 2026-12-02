@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { toast } from 'react-toastify';
 import { DocumentValidationBadge } from '../components/forms/elements/DocumentValidationBadge';
 import { DocumentValidationService } from '../services/documentValidationService';
 import DocumentsSection from '../components/forms/renewal/sections/DocumentsSection';
@@ -716,18 +717,28 @@ describe('DocumentValidation', () => {
       expect(screen.queryByText(/Document Accepted:/i)).not.toBeInTheDocument();
     });
 
-    it('still enforces required Aadhar Card upload on Next click', async () => {
+    it('still enforces required Aadhar Card and PAN Card uploads on Next click with document-specific messages and toast', async () => {
+      const toastErrorSpy = jest.spyOn(toast, 'error');
       render(<DocumentsUpload />);
 
       const nextButton = screen.getByRole('button', { name: /Next/i });
       fireEvent.click(nextButton);
 
       await waitFor(() => {
-        expect(screen.getAllByText('This document is required before proceeding.').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getAllByText('Aadhaar Card is required before proceeding.')).toHaveLength(2);
+        expect(screen.getAllByText('PAN Card is required before proceeding.')).toHaveLength(2);
       });
+
+      expect(toastErrorSpy).toHaveBeenCalledTimes(1);
+      expect(toastErrorSpy).toHaveBeenCalledWith(
+        'Please fix validation errors in this section before marking it complete.',
+        { toastId: 'documents-upload-validation-error' },
+      );
+      toastErrorSpy.mockRestore();
     });
 
     it('renders PAN Card as required once and prevents proceeding when only Aadhar Card is uploaded', async () => {
+      const toastErrorSpy = jest.spyOn(toast, 'error');
       validateSpy = jest.spyOn(DocumentValidationService, 'validateDocument').mockResolvedValueOnce({
         success: true,
         status: 'DOCUMENT_ACCEPTED',
@@ -754,8 +765,73 @@ describe('DocumentValidation', () => {
       fireEvent.click(nextButton);
 
       await waitFor(() => {
-        expect(screen.getAllByText('This document is required before proceeding.').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('PAN Card is required before proceeding.')).toHaveLength(2);
       });
+      expect(screen.queryByText('Aadhaar Card is required before proceeding.')).not.toBeInTheDocument();
+      expect(toastErrorSpy).toHaveBeenCalledTimes(1);
+      expect(toastErrorSpy).toHaveBeenCalledWith(
+        'Please fix validation errors in this section before marking it complete.',
+        { toastId: 'documents-upload-validation-error' },
+      );
+      toastErrorSpy.mockRestore();
+    });
+
+    it('shows Aadhaar Card validation message when only PAN Card is uploaded, and clears errors once both are uploaded', async () => {
+      const toastErrorSpy = jest.spyOn(toast, 'error');
+      validateSpy = jest.spyOn(DocumentValidationService, 'validateDocument')
+        .mockResolvedValueOnce({
+          success: true,
+          status: 'DOCUMENT_ACCEPTED',
+          expectedType: 'PAN',
+          detectedType: 'PAN',
+          confidence: 0.96,
+          message: 'PAN Card verified.',
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          status: 'DOCUMENT_ACCEPTED',
+          expectedType: 'AADHAAR',
+          detectedType: 'AADHAAR',
+          confidence: 0.96,
+          message: 'Aadhaar Card verified.',
+        });
+
+      const { container } = render(<DocumentsUpload />);
+
+      const fileInputs = container.querySelectorAll('input[type="file"]');
+      const aadharInput = fileInputs[0] as HTMLInputElement;
+      const panInput = fileInputs[1] as HTMLInputElement;
+      const panFile = new File(['pan'], 'pan.pdf', { type: 'application/pdf' });
+      fireEvent.change(panInput, { target: { files: [panFile] } });
+
+      await waitFor(() => {
+        expect(FileUploadService.uploadFile).toHaveBeenCalledWith('app-123', panFile, 'PAN_CARD', 'PAN Card document');
+      });
+
+      const nextButton = screen.getByRole('button', { name: /Next/i });
+      fireEvent.click(nextButton);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Aadhaar Card is required before proceeding.')).toHaveLength(2);
+      });
+      expect(screen.queryByText('PAN Card is required before proceeding.')).not.toBeInTheDocument();
+      expect(toastErrorSpy).toHaveBeenCalledTimes(1);
+
+      const aadharFile = new File(['aadhar'], 'aadhar.pdf', { type: 'application/pdf' });
+      fireEvent.change(aadharInput, { target: { files: [aadharFile] } });
+
+      await waitFor(() => {
+        expect(FileUploadService.uploadFile).toHaveBeenCalledWith('app-123', aadharFile, 'AADHAR_CARD', 'Aadhar Card document');
+      });
+
+      expect(screen.queryByText('Aadhaar Card is required before proceeding.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Please correct the following fields to proceed:')).not.toBeInTheDocument();
+
+      fireEvent.click(nextButton);
+      await waitFor(() => {
+        expect(toastErrorSpy).toHaveBeenCalledTimes(1);
+      });
+      toastErrorSpy.mockRestore();
     });
 
     it('does not show confirmation popup for DOCUMENT_ACCEPTED or error statuses in Fresher Application', async () => {

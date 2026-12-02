@@ -15,6 +15,9 @@ import BiometricAPIService from '../../../../services/biometricAPIService';
 import { BiometricPhotoCaptureModal } from '../../../forms/biometric/BiometricPhotoCaptureModal';
 import { useFaceDetection } from '../../../../hooks/useFaceDetection';
 import { FaceDetectionBanner } from '../../../forms/biometric/FaceDetectionBanner';
+import { useScrollToFirstError } from '../../../../utils/scrollToFirstError';
+
+const BIOMETRIC_FIELD_ORDER: readonly string[] = ['fingerprint', 'photograph'];
 
 type BiometricForm = {
   fingerprint: File | null;
@@ -47,6 +50,7 @@ const BiometricInformation = forwardRef(function BiometricInformation(
   ref,
 ) {
   const { formData, renewalId, isReadOnly = false, errors = {} } = props;
+  const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(BIOMETRIC_FIELD_ORDER);
   const [form, setForm] = useState<BiometricForm>(initialState);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [streamActive, setStreamActive] = useState(false);
@@ -107,18 +111,15 @@ const BiometricInformation = forwardRef(function BiometricInformation(
       .catch(err => console.warn('[Webcam] Enumerate devices failed:', err));
   }, []);
 
-  useImperativeHandle(ref, () => ({
-    focusFirstInvalid: () => {
-      const firstKey = Object.keys(errors).find(k => !!errors[k]);
-      if (firstKey) {
-        const el = document.getElementById(firstKey);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          try { (el as HTMLElement).focus(); } catch { /* ignore focus errors */ }
-        }
-      }
-    },
-  }));
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusFirstInvalid: (overrideErrors?: Record<string, string | undefined>) => {
+        triggerScrollToFirstError(overrideErrors ?? errors);
+      },
+    }),
+    [errors, triggerScrollToFirstError],
+  );
 
   // Sync photo state from formData.photographUploaded
   useEffect(() => {
@@ -646,11 +647,11 @@ const BiometricInformation = forwardRef(function BiometricInformation(
   };
 
   return (
-    <section className='p-6 rounded-2xl border border-gray-100 bg-white shadow-sm space-y-8'>
+    <section ref={formRef as React.RefObject<HTMLElement>} className='p-6 rounded-2xl border border-gray-100 bg-white shadow-sm space-y-8'>
       <h2 className='text-xl font-bold text-gray-800'>Biometric Information</h2>
 
       {/* Fingerprint Section */}
-      <div className='grid md:grid-cols-2 gap-8'>
+      <div ref={registerFieldRef('fingerprint')} className='grid md:grid-cols-2 gap-8'>
         <div>
           <div className='flex justify-between items-center mb-4'>
             <h3 className='text-lg font-semibold text-gray-800'>Signature / Thumb Impression</h3>
@@ -820,7 +821,7 @@ const BiometricInformation = forwardRef(function BiometricInformation(
       </div>
 
       {/* Photograph Section */}
-      <div className='bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden p-6 mt-6'>
+      <div ref={registerFieldRef('photograph')} className='bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden p-6 mt-6'>
         <div className='flex items-center space-x-2 mb-4 border-b border-gray-100 pb-3'>
           <span className='text-xl'>📸</span>
           <h3 className='text-lg font-bold text-gray-800'>Photograph Capture & Upload</h3>
