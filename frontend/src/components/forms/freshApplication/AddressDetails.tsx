@@ -14,6 +14,31 @@ import { FORM_ROUTES } from '../../../config/formRoutes';
 import { getUserFromCookie } from '../../../utils/authCookies';
 import { FieldRule } from '../../../utils/validation/types';
 import { useFormValidation } from '../../../hooks/useFormValidation';
+import { useScrollToFirstError } from '../../../utils/scrollToFirstError';
+
+// ─── Visual field order (used to scroll to the first invalid field) ─────────
+
+const ADDRESS_FIELD_ORDER: readonly string[] = [
+	'presentAddress',
+	'presentState',
+	'presentDistrict',
+	'presentRangeOffice',
+	'presentZone',
+	'presentDivision',
+	'presentPoliceStation',
+	'presentSince',
+	'permanentAddress',
+	'permanentState',
+	'permanentDistrict',
+	'permanentRangeOffice',
+	'permanentZone',
+	'permanentDivision',
+	'permanentPoliceStation',
+	'officeMobileNumber',
+	'telephoneResidence',
+	'alternativeMobile',
+	'telephoneOffice',
+];
 
 // ─── Validation rules ─────────────────────────────────────────────────────────
 
@@ -87,6 +112,7 @@ const initialState: AddressFormData = {
 const AddressDetails: React.FC = () => {
 	const router = useRouter();
 	const validation = useFormValidation(addressRules);
+	const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(ADDRESS_FIELD_ORDER);
 	
 	const {
 		form,
@@ -217,7 +243,13 @@ const AddressDetails: React.FC = () => {
 		const trimmed = getTrimmedForm();
 		setForm(trimmed);
 
+		const errors = validation.validateAll(trimmed);
 		const savedApplicantId = await saveFormData(undefined, trimmed, true);
+
+		if (!savedApplicantId && Object.keys(errors).length > 0) {
+			triggerScrollToFirstError(errors);
+			return;
+		}
 		
 		if (savedApplicantId) {
 			navigateToNext(FORM_ROUTES.OCCUPATION_DETAILS, savedApplicantId);
@@ -276,7 +308,7 @@ const AddressDetails: React.FC = () => {
 	}
 
 	return (
-		<form className="p-6">
+		<form ref={formRef} className="p-6">
 			<FormStepHeader
 				title="Address Details"
 				subtitle="Enter present and permanent address details, along with jurisdictional police stations and contact numbers."
@@ -321,7 +353,7 @@ const AddressDetails: React.FC = () => {
 			)}
 
 			<div className="grid grid-cols-2 gap-6 mb-2">
-				<div className="col-span-2">
+				<div ref={registerFieldRef('presentAddress')} className="col-span-2">
 					<TextArea
 						label="8. Present address"
 						name="presentAddress"
@@ -362,19 +394,22 @@ const AddressDetails: React.FC = () => {
 						rangeOffice: isZSRole,
 						zone: isZSRole,
 					}}
+					registerFieldRef={registerFieldRef}
 				/>
 				
-				<Input
-					label="Since when residing at present address"
-					name="presentSince"
-					type="date"
-					value={form.presentSince}
-					onChange={handleChange}
-					placeholder="DD/MM/YYYY"
-					error={fieldErrors.presentSince}
-					max={new Date().toISOString().split('T')[0]}
-					required
-				/>
+				<div ref={registerFieldRef('presentSince')}>
+					<Input
+						label="Since when residing at present address"
+						name="presentSince"
+						type="date"
+						value={form.presentSince}
+						onChange={handleChange}
+						placeholder="DD/MM/YYYY"
+						error={fieldErrors.presentSince}
+						max={new Date().toISOString().split('T')[0]}
+						required
+					/>
+				</div>
 			</div>
 			<div className="text-xs text-gray-700 mb-2">
 				NOTE: Nearest Police Station means the Police Station under whose jurisdiction the place given in the address comes
@@ -388,7 +423,7 @@ const AddressDetails: React.FC = () => {
 			/>
 			<br/>
 			<div className="grid grid-cols-2 gap-6 mb-2">
-				<div className="col-span-2">
+				<div ref={registerFieldRef('permanentAddress')} className="col-span-2">
 					<TextArea
 						label="9. Permanent address"
 						name="permanentAddress"
@@ -426,24 +461,27 @@ const AddressDetails: React.FC = () => {
 					disabled={form.sameAsPresent}
 					className="col-span-2"
 					errors={!form.sameAsPresent ? fieldErrors : {}}
+					registerFieldRef={registerFieldRef}
 				/>
 			</div>
 			<div className="text-xs text-gray-700 mb-4">
 				NOTE: Nearest Police Station means the Police Station under whose jurisdiction the place given in the address comes
 			</div>          <div className="bg-blue-50 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-2">
-				<Input
-					label="Mobile Number\Office"
-					name="officeMobileNumber"
-					type="tel"
-					value={form.officeMobileNumber}
-					onChange={handleChange}
-					onBlur={handleBlur as any}
-					placeholder="e.g., 9876543210"
-					error={fieldErrors.officeMobileNumber}
-					maxLength={10}
-					required
-				/>
-				<div className="flex flex-col">
+				<div ref={registerFieldRef('officeMobileNumber')}>
+					<Input
+						label="Mobile Number\Office"
+						name="officeMobileNumber"
+						type="tel"
+						value={form.officeMobileNumber}
+						onChange={handleChange}
+						onBlur={handleBlur as any}
+						placeholder="e.g., 9876543210"
+						error={fieldErrors.officeMobileNumber}
+						maxLength={10}
+						required
+					/>
+				</div>
+				<div ref={registerFieldRef('telephoneResidence')} className="flex flex-col">
 					<label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="telephoneResidence">
 						Residence
 						<span className="ml-1 text-xs text-gray-400 align-middle">(optional)</span>
@@ -460,7 +498,7 @@ const AddressDetails: React.FC = () => {
 						maxLength={15}
 					/>
 				</div>
-				<div className="flex flex-col">
+				<div ref={registerFieldRef('alternativeMobile')} className="flex flex-col">
 					<label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="alternativeMobile">
 						Alternative Mobile Number
 						<span className="ml-1 text-xs text-gray-400 align-middle">(optional)</span>
@@ -477,7 +515,7 @@ const AddressDetails: React.FC = () => {
 						maxLength={10}
 					/>
 				</div>
-				<div className="flex flex-col">
+				<div ref={registerFieldRef('telephoneOffice')} className="flex flex-col">
 					<label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="telephoneOffice">
 						Telephone Number\Office
 						<span className="ml-1 text-xs text-gray-400 align-middle">(optional)</span>
@@ -502,7 +540,6 @@ const AddressDetails: React.FC = () => {
 				onNext={handleNext}
 				onPrevious={handlePrevious}
 				isLoading={isSubmitting}
-				disableActions={!validation.isValid(form)}
 				errors={fieldErrors}
 			/>
 		</form>

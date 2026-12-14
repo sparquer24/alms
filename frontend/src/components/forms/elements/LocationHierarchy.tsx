@@ -27,6 +27,8 @@ interface LocationHierarchyProps {
   // Error mapping
   errors?: Record<string, string>;
   isRenewal?: boolean;
+  /** Optional ref callback factory for registering field containers (used for scroll-to-error) */
+  registerFieldRef?: (name: string) => (el: HTMLElement | null) => void;
 }
 
 export const LocationHierarchy: React.FC<LocationHierarchyProps> = ({
@@ -38,6 +40,7 @@ export const LocationHierarchy: React.FC<LocationHierarchyProps> = ({
   className = '',
   disabledFields = {},
   errors = {},
+  registerFieldRef,
 }) => {
   const [locationState, locationActions] = useLocationHierarchy();
 
@@ -221,100 +224,110 @@ export const LocationHierarchy: React.FC<LocationHierarchyProps> = ({
 
   return (
     <div className={`grid grid-cols-2 gap-4 ${className}`}>
-      <Select
-        label="State"
-        name={`${namePrefix}State`}
-        value={values.state}
-        onChange={handleStateChange}
-        onFocus={handleStateFocus}
-        options={options.stateOptions}
-        placeholder={locationState.loadingStates ? "Loading states..." : "Select state"}
-        required={required}
-        disabled={disabled || disabledFields.state || locationState.loadingStates}
-        error={errors[`${namePrefix}State`]}
-      />
+      <div ref={registerFieldRef?.(`${namePrefix}State`)}>
+        <Select
+          label="State"
+          name={`${namePrefix}State`}
+          value={values.state}
+          onChange={handleStateChange}
+          onFocus={handleStateFocus}
+          options={options.stateOptions}
+          placeholder={locationState.loadingStates ? "Loading states..." : "Select state"}
+          required={required}
+          disabled={disabled || disabledFields.state || locationState.loadingStates}
+          error={errors[`${namePrefix}State`]}
+        />
+      </div>
       
-      <Select
-        label="District"
-        name={`${namePrefix}District`}
-        value={values.district}
-        onChange={handleDistrictChange}
-        onFocus={handleDistrictFocus}
-        options={options.districtOptions}
-        placeholder={
-          locationState.loadingDistricts 
-            ? "Loading districts..." 
-            : !values.state 
-            ? "Select state first" 
-            : "Select district"
-        }
-        required={required}
-        disabled={disabled || disabledFields.district || !values.state || locationState.loadingDistricts}
-        disabledMessage={!values.state ? "Please select a State first" : undefined}
-        error={errors[`${namePrefix}District`]}
-      />
+      <div ref={registerFieldRef?.(`${namePrefix}District`)}>
+        <Select
+          label="District"
+          name={`${namePrefix}District`}
+          value={values.district}
+          onChange={handleDistrictChange}
+          onFocus={handleDistrictFocus}
+          options={options.districtOptions}
+          placeholder={
+            locationState.loadingDistricts 
+              ? "Loading districts..." 
+              : !values.state 
+              ? "Select state first" 
+              : "Select district"
+          }
+          required={required}
+          disabled={disabled || disabledFields.district || !values.state || locationState.loadingDistricts}
+          disabledMessage={!values.state ? "Please select a State first" : undefined}
+          error={errors[`${namePrefix}District`]}
+        />
+      </div>
 
-      <Select
-        label="Range Office"
-        name={`${namePrefix}RangeOffice`}
-        value={values.rangeOffice}
-        onChange={handleRangeOfficeChange}
-        onFocus={handleRangeOfficeFocus}
-        options={options.rangeOfficeOptions}
-        placeholder={
-          locationState.loadingRangeOffices 
-            ? "Loading range offices..." 
-            : !values.district 
-            ? "Select district first" 
-            : "Select range office"
-        }
-        required={required}
-        disabled={disabled || disabledFields.rangeOffice || !values.district || locationState.loadingRangeOffices}
-        disabledMessage={!values.district ? "Please select a District first" : undefined}
-        error={errors[`${namePrefix}RangeOffice`]}
-      />
+      <div ref={registerFieldRef?.(`${namePrefix}RangeOffice`)}>
+        <Select
+          label="Range Office"
+          name={`${namePrefix}RangeOffice`}
+          value={values.rangeOffice}
+          onChange={handleRangeOfficeChange}
+          onFocus={handleRangeOfficeFocus}
+          options={options.rangeOfficeOptions}
+          placeholder={
+            locationState.loadingRangeOffices 
+              ? "Loading range offices..." 
+              : !values.district 
+              ? "Select district first" 
+              : "Select range office"
+          }
+          required={required}
+          disabled={disabled || disabledFields.rangeOffice || !values.district || locationState.loadingRangeOffices}
+          disabledMessage={!values.district ? "Please select a District first" : undefined}
+          error={errors[`${namePrefix}RangeOffice`]}
+        />
+      </div>
       
-      <Select
-        label="Zone"
-        name={`${namePrefix}Zone`}
-        value={values.zone}
-        onChange={handleZoneChange}
-        onFocus={handleZoneFocus}
-        options={options.zoneOptions}
-        placeholder={
-          locationState.loadingZones 
-            ? "Loading zones..." 
-            : !values.rangeOffice 
-            ? "Select range office first" 
-            : "Select zone"
-        }
-        required={required}
-        disabled={disabled || disabledFields.zone || !values.rangeOffice || locationState.loadingZones}
-        disabledMessage={!values.rangeOffice ? "Please select a Range Office first" : undefined}
-        error={errors[`${namePrefix}Zone`]}
-      />
+      <div ref={registerFieldRef?.(`${namePrefix}Zone`)}>
+        <Select
+          label="Zone"
+          name={`${namePrefix}Zone`}
+          value={values.zone}
+          onChange={handleZoneChange}
+          onFocus={handleZoneFocus}
+          options={options.zoneOptions}
+          placeholder={
+            locationState.loadingZones 
+              ? "Loading zones..." 
+              : !values.rangeOffice 
+              ? "Select range office first" 
+              : "Select zone"
+          }
+          required={required}
+          disabled={disabled || disabledFields.zone || !values.rangeOffice || locationState.loadingZones}
+          disabledMessage={!values.rangeOffice ? "Please select a Range Office first" : undefined}
+          error={errors[`${namePrefix}Zone`]}
+        />
+      </div>
       
-      <Select
-        label="Division"
-        name={`${namePrefix}Division`}
-        value={values.division}
-        onChange={handleDivisionChange}
-        onFocus={handleDivisionFocus}
-        options={options.divisionOptions}
-        placeholder={
-          locationState.loadingDivisions 
-            ? "Loading divisions..." 
-            : !values.zone 
-            ? "Select zone first" 
-            : "Select division"
-        }
-        required={required}
-        disabled={disabled || !values.zone || locationState.loadingDivisions}
-        disabledMessage={!values.zone ? "Please select a Zone first" : undefined}
-        error={errors[`${namePrefix}Division`]}
-      />
+      <div ref={registerFieldRef?.(`${namePrefix}Division`)}>
+        <Select
+          label="Division"
+          name={`${namePrefix}Division`}
+          value={values.division}
+          onChange={handleDivisionChange}
+          onFocus={handleDivisionFocus}
+          options={options.divisionOptions}
+          placeholder={
+            locationState.loadingDivisions 
+              ? "Loading divisions..." 
+              : !values.zone 
+              ? "Select zone first" 
+              : "Select division"
+          }
+          required={required}
+          disabled={disabled || !values.zone || locationState.loadingDivisions}
+          disabledMessage={!values.zone ? "Please select a Zone first" : undefined}
+          error={errors[`${namePrefix}Division`]}
+        />
+      </div>
       
-      <div className="col-span-2">
+      <div ref={registerFieldRef?.(`${namePrefix}PoliceStation`)} className="col-span-2">
         <Select
           label="Jurisdiction police station"
           name={`${namePrefix}PoliceStation`}

@@ -11,6 +11,21 @@ import {
   isStagedRenewalDocument,
   stageRenewalDocument,
 } from '../../../../utils/renewalFileUpload';
+import { useScrollToFirstError } from '../../../../utils/scrollToFirstError';
+
+const LICENSE_HISTORY_FIELD_ORDER: readonly string[] = [
+  'applicationDate',
+  'authorityAppliedTo',
+  'applicationResult',
+  'rejectionDocUploaded',
+  'revokedByAuthority',
+  'revokedReason',
+  'familyMemberName',
+  'familyLicenseNumber',
+  'weaponEndorsedList',
+  'safeCustodyDetails',
+  'trainingDetails',
+];
 
 type ErrorsMap = Record<string, string | undefined>;
 
@@ -42,23 +57,19 @@ const LicenseHistory = forwardRef(function LicenseHistory(
 ) {
   const { formData, onChange, errors = {}, renewalId, onPatch, onError, onStatus, isReadOnly = false } = props;
   const [deletingRejectionDocId, setDeletingRejectionDocId] = useState<number | null>(null);
+  const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(
+    LICENSE_HISTORY_FIELD_ORDER,
+  );
 
-  useImperativeHandle(ref, () => ({
-    focusFirstInvalid: () => {
-      const firstKey = Object.keys(errors).find(key => !!errors[key]);
-      if (firstKey) {
-        const el = document.getElementById(firstKey);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          try {
-            (el as HTMLElement).focus();
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    },
-  }));
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusFirstInvalid: (overrideErrors?: Record<string, string | undefined>) => {
+        triggerScrollToFirstError(overrideErrors ?? errors);
+      },
+    }),
+    [errors, triggerScrollToFirstError],
+  );
 
   const yn = (name: string, value: boolean) => (
     <div className='flex items-center gap-6'>
@@ -166,7 +177,7 @@ const LicenseHistory = forwardRef(function LicenseHistory(
   };
 
   return (
-    <div className='space-y-4'>
+    <div ref={formRef as React.RefObject<HTMLDivElement>} className='space-y-4'>
       <div className='space-y-5'>
         <div>
           <p className='text-sm font-medium'>
@@ -176,44 +187,50 @@ const LicenseHistory = forwardRef(function LicenseHistory(
           {yn('hasAppliedBefore', Boolean(formData.hasAppliedBefore))}
           {formData.hasAppliedBefore && (
             <div className='mt-3 grid grid-cols-1 md:grid-cols-2 gap-4'>
-              <Input
-                label='Date of Application'
-                type='date'
-                name='applicationDate'
-                value={formData.applicationDate || ''}
-                onChange={onChange}
-                required
-                error={errors['applicationDate']}
-              />
-              <Input
-                label='To which authority'
-                name='authorityAppliedTo'
-                value={formData.authorityAppliedTo || ''}
-                onChange={onChange}
-                placeholder='Enter authority'
-                required
-                error={errors['authorityAppliedTo']}
-              />
-              <Select
-                label='Result'
-                name='applicationResult'
-                value={formData.applicationResult || ''}
-                onChange={onChange}
-                placeholder='Select Result'
-                options={[
-                  { value: 'approved', label: 'Approved' },
-                  { value: 'rejected', label: 'Rejected' },
-                  { value: 'pending', label: 'Pending' },
-                ]}
-                required
-                error={errors['applicationResult']}
-              />
+              <div ref={registerFieldRef('applicationDate')}>
+                <Input
+                  label='Date of Application'
+                  type='date'
+                  name='applicationDate'
+                  value={formData.applicationDate || ''}
+                  onChange={onChange}
+                  required
+                  error={errors['applicationDate']}
+                />
+              </div>
+              <div ref={registerFieldRef('authorityAppliedTo')}>
+                <Input
+                  label='To which authority'
+                  name='authorityAppliedTo'
+                  value={formData.authorityAppliedTo || ''}
+                  onChange={onChange}
+                  placeholder='Enter authority'
+                  required
+                  error={errors['authorityAppliedTo']}
+                />
+              </div>
+              <div ref={registerFieldRef('applicationResult')}>
+                <Select
+                  label='Result'
+                  name='applicationResult'
+                  value={formData.applicationResult || ''}
+                  onChange={onChange}
+                  placeholder='Select Result'
+                  options={[
+                    { value: 'approved', label: 'Approved' },
+                    { value: 'rejected', label: 'Rejected' },
+                    { value: 'pending', label: 'Pending' },
+                  ]}
+                  required
+                  error={errors['applicationResult']}
+                />
+              </div>
             </div>
           )}
 
           {/* Rejection Document Upload — shown only when Result = Rejected */}
           {formData.hasAppliedBefore && String(formData.applicationResult || '').toLowerCase() === 'rejected' && (
-            <div className='mt-4'>
+            <div ref={registerFieldRef('rejectionDocUploaded')} className='mt-4'>
               <FileUpload
                 label='Rejection Document (Upload proof of rejection)'
                 name='rejectionDocUploaded'
@@ -284,24 +301,28 @@ const LicenseHistory = forwardRef(function LicenseHistory(
           {yn('licenseRevokedOrSuspended', Boolean(formData.licenseRevokedOrSuspended))}
           {formData.licenseRevokedOrSuspended && (
             <div className='mt-3 grid grid-cols-1 md:grid-cols-2 gap-4'>
-              <Input
-                label='By which authority'
-                name='revokedByAuthority'
-                value={formData.revokedByAuthority || ''}
-                onChange={onChange}
-                placeholder='Enter authority'
-                required
-                error={errors['revokedByAuthority']}
-              />
-              <Input
-                label='Reason'
-                name='revokedReason'
-                value={formData.revokedReason || ''}
-                onChange={onChange}
-                placeholder='Enter reason'
-                required
-                error={errors['revokedReason']}
-              />
+              <div ref={registerFieldRef('revokedByAuthority')}>
+                <Input
+                  label='By which authority'
+                  name='revokedByAuthority'
+                  value={formData.revokedByAuthority || ''}
+                  onChange={onChange}
+                  placeholder='Enter authority'
+                  required
+                  error={errors['revokedByAuthority']}
+                />
+              </div>
+              <div ref={registerFieldRef('revokedReason')}>
+                <Input
+                  label='Reason'
+                  name='revokedReason'
+                  value={formData.revokedReason || ''}
+                  onChange={onChange}
+                  placeholder='Enter reason'
+                  required
+                  error={errors['revokedReason']}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -311,28 +332,32 @@ const LicenseHistory = forwardRef(function LicenseHistory(
           {yn('familyMemberHasLicense', Boolean(formData.familyMemberHasLicense))}
           {formData.familyMemberHasLicense && (
             <div className='mt-3 grid grid-cols-1 md:grid-cols-2 gap-4'>
-              <Input
-                label='Name'
-                name='familyMemberName'
-                value={formData.familyMemberName || ''}
-                onChange={onChange}
-                placeholder='Enter name'
-                required
-                error={errors['familyMemberName']}
-              />
-              <Input
-                label='License Number'
-                name='familyLicenseNumber'
-                value={formData.familyLicenseNumber || ''}
-                onChange={onChange}
-                placeholder='Enter license number'
-                required
-                error={errors['familyLicenseNumber']}
-              />
+              <div ref={registerFieldRef('familyMemberName')}>
+                <Input
+                  label='Name'
+                  name='familyMemberName'
+                  value={formData.familyMemberName || ''}
+                  onChange={onChange}
+                  placeholder='Enter name'
+                  required
+                  error={errors['familyMemberName']}
+                />
+              </div>
+              <div ref={registerFieldRef('familyLicenseNumber')}>
+                <Input
+                  label='License Number'
+                  name='familyLicenseNumber'
+                  value={formData.familyLicenseNumber || ''}
+                  onChange={onChange}
+                  placeholder='Enter license number'
+                  required
+                  error={errors['familyLicenseNumber']}
+                />
+              </div>
             </div>
           )}
           {formData.familyMemberHasLicense && (
-            <div className='mt-3 space-y-3'>
+            <div ref={registerFieldRef('weaponEndorsedList')} className='mt-3 space-y-3'>
               <p className='text-sm font-medium mb-2'>Weapons Endorsed</p>
               {weapons.map((weapon, index) => (
                 <div key={weapon.id} className='flex flex-col gap-2 md:flex-row md:items-end'>
@@ -376,16 +401,18 @@ const LicenseHistory = forwardRef(function LicenseHistory(
           </p>
           {yn('hasSafeCustody', Boolean(formData.hasSafeCustody))}
           {formData.hasSafeCustody && (
-            <TextArea
-              label='If Yes details thereof'
-              name='safeCustodyDetails'
-              value={formData.safeCustodyDetails || ''}
-              onChange={onChange}
-              rows={3}
-              placeholder='Enter details'
-              required
-              error={errors['safeCustodyDetails']}
-            />
+            <div ref={registerFieldRef('safeCustodyDetails')}>
+              <TextArea
+                label='If Yes details thereof'
+                name='safeCustodyDetails'
+                value={formData.safeCustodyDetails || ''}
+                onChange={onChange}
+                rows={3}
+                placeholder='Enter details'
+                required
+                error={errors['safeCustodyDetails']}
+              />
+            </div>
           )}
         </div>
 
@@ -395,16 +422,18 @@ const LicenseHistory = forwardRef(function LicenseHistory(
           </p>
           {yn('hasTrainingUnderRule10', Boolean(formData.hasTrainingUnderRule10))}
           {formData.hasTrainingUnderRule10 && (
-            <TextArea
-              label='If Yes details thereof'
-              name='trainingDetails'
-              value={formData.trainingDetails || ''}
-              onChange={onChange}
-              rows={3}
-              placeholder='Enter details'
-              required
-              error={errors['trainingDetails']}
-            />
+            <div ref={registerFieldRef('trainingDetails')}>
+              <TextArea
+                label='If Yes details thereof'
+                name='trainingDetails'
+                value={formData.trainingDetails || ''}
+                onChange={onChange}
+                rows={3}
+                placeholder='Enter details'
+                required
+                error={errors['trainingDetails']}
+              />
+            </div>
           )}
         </div>
       </div>

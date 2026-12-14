@@ -9,6 +9,8 @@ interface UseApplicationFormProps {
   validationRules?: (formData: any) => Record<string, string> | string[];
 }
 
+const VALIDATION_ERROR_MESSAGE = 'Please fix the errors in the form before proceeding.';
+
 export const useApplicationForm = ({
   initialState,
   formSection,
@@ -42,6 +44,17 @@ export const useApplicationForm = ({
       checkAndLoadExistingData(urlApplicantId);
     }
   }, [searchParams, formSection]);
+
+  // Automatically clear the validation warning alert once all field errors are resolved
+  useEffect(() => {
+    if (submitError !== VALIDATION_ERROR_MESSAGE) return;
+    const hasRemainingFieldErrors = Object.values(fieldErrors).some(
+      (msg) => typeof msg === 'string' && msg.trim().length > 0
+    );
+    if (!hasRemainingFieldErrors) {
+      setSubmitError(null);
+    }
+  }, [fieldErrors, submitError]);
 
   // Load existing application data — single GET request (no separate existence check)
   const checkAndLoadExistingData = useCallback(async (appId: string) => {
@@ -148,7 +161,7 @@ export const useApplicationForm = ({
           }
         } else if (Object.keys(validationResult).length > 0) {
           setFieldErrors(validationResult);
-          throw new Error('Please fix the errors in the form before proceeding.');
+          throw new Error(VALIDATION_ERROR_MESSAGE);
         } else {
           setFieldErrors({});
         }

@@ -13,6 +13,18 @@ import { useApplicationForm } from '../../../hooks/useApplicationForm';
 import { FORM_ROUTES } from '../../../config/formRoutes';
 import { FieldRule } from '../../../utils/validation/types';
 import { useFormValidation } from '../../../hooks/useFormValidation';
+import { useScrollToFirstError } from '../../../utils/scrollToFirstError';
+
+const LICENSE_DETAILS_FIELD_ORDER: readonly string[] = [
+  'needForLicense',
+  'armsCategory',
+  'weaponSelection',
+  'areaOfValidity',
+  'ammunitionDescription',
+  'specialConsiderationReason',
+  'licencePlaceArea',
+  'wildBeastsSpecification',
+];
 
 const initialState = {
   licenseDetails: [
@@ -133,6 +145,7 @@ const licenseDetailRules: FieldRule[] = [
 const LicenseDetails = () => {
   const router = useRouter();
   const validation = useFormValidation(licenseDetailRules);
+  const { formRef: scrollFormRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(LICENSE_DETAILS_FIELD_ORDER);
 
   const {
     form,
@@ -507,8 +520,14 @@ const LicenseDetails = () => {
   };
 
   const handleNext = async () => {
+    const errors = validation.validateAll(form);
     // The form data is already in the correct format (licenseDetails array)
     const savedApplicantId = await saveFormData(undefined, undefined, true);
+
+    if (!savedApplicantId && Object.keys(errors).length > 0) {
+      triggerScrollToFirstError(errors);
+      return;
+    }
 
     if (savedApplicantId) {
       // Navigate to the Biometric Information step first
@@ -537,7 +556,7 @@ const LicenseDetails = () => {
 
   // Debug: Log current form state on render
   return (
-    <form className='p-6'>
+    <form ref={scrollFormRef} className='p-6'>
       <FormStepHeader
         title="License Details"
         subtitle="Specify the arms category, requested weapons, area of validity, and reasons for license requirement."
@@ -582,7 +601,7 @@ const LicenseDetails = () => {
         {/* Left column: 15 above 16 */}
         <div className='flex flex-col gap-8'>
           {/* 15. Need for license */}
-          <div className='mb-4'>
+          <div ref={registerFieldRef('needForLicense')} className='mb-4'>
             <Select
               label='15. Need for license (see note 1 below)'
               name='needForLicense'
@@ -601,55 +620,59 @@ const LicenseDetails = () => {
           </div>
           {/* 16. Description of arms */}
           <div className='mb-4'>
-            <div className='font-medium mb-2'>
-              16. Description of arms for which license is being sought
-            </div>
-            <div className='mb-2'>(a) Select any of the options</div>
-            <div className='flex gap-6 mb-2'>
-              <label className='flex items-center gap-2'>
-                <input
-                  type='radio'
-                  name='armsCategory'
-                  value='RESTRICTED'
-                  checked={getLicenseDetail().armsCategory === 'RESTRICTED'}
-                  onChange={handleChange}
-                />{' '}
-                Restricted
-              </label>
-              <label className='flex items-center gap-2'>
-                <input
-                  type='radio'
-                  name='armsCategory'
-                  value='PERMISSIBLE'
-                  checked={getLicenseDetail().armsCategory === 'PERMISSIBLE'}
-                  onChange={handleChange}
-                />{' '}
-                Permissible
-              </label>
-            </div>
-            {fieldErrors.armsCategory && (
-              <div className="flex items-center gap-1.5 text-red-600 text-xs font-medium mt-1.5 animate-fadeIn">
-                <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path
-                    fillRule="evenodd"
-                    d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>{fieldErrors.armsCategory}</span>
+            <div ref={registerFieldRef('armsCategory')}>
+              <div className='font-medium mb-2'>
+                16. Description of arms for which license is being sought
               </div>
-            )}
-            <div className='mb-2'>(b) Select weapon types (multiple allowed)</div>
-            <Select
-              name='weaponSelection'
-              value=""
-              onChange={handleWeaponChange as any}
-              onBlur={handleWeaponBlur}
-              disabled={loadingWeapons}
-              placeholder={loadingWeapons ? 'Loading weapons...' : 'Select weapon type to add'}
-              options={weapons.map(weapon => ({ value: String(weapon.id), label: weapon.name }))}
-              error={fieldErrors.weaponSelection}
-            />
+              <div className='mb-2'>(a) Select any of the options</div>
+              <div className='flex gap-6 mb-2'>
+                <label className='flex items-center gap-2'>
+                  <input
+                    type='radio'
+                    name='armsCategory'
+                    value='RESTRICTED'
+                    checked={getLicenseDetail().armsCategory === 'RESTRICTED'}
+                    onChange={handleChange}
+                  />{' '}
+                  Restricted
+                </label>
+                <label className='flex items-center gap-2'>
+                  <input
+                    type='radio'
+                    name='armsCategory'
+                    value='PERMISSIBLE'
+                    checked={getLicenseDetail().armsCategory === 'PERMISSIBLE'}
+                    onChange={handleChange}
+                  />{' '}
+                  Permissible
+                </label>
+              </div>
+              {fieldErrors.armsCategory && (
+                <div className="flex items-center gap-1.5 text-red-600 text-xs font-medium mt-1.5 animate-fadeIn">
+                  <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                    <path
+                      fillRule="evenodd"
+                      d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <span>{fieldErrors.armsCategory}</span>
+                </div>
+              )}
+            </div>
+            <div ref={registerFieldRef('weaponSelection')}>
+              <div className='mb-2'>(b) Select weapon types (multiple allowed)</div>
+              <Select
+                name='weaponSelection'
+                value=""
+                onChange={handleWeaponChange as any}
+                onBlur={handleWeaponBlur}
+                disabled={loadingWeapons}
+                placeholder={loadingWeapons ? 'Loading weapons...' : 'Select weapon type to add'}
+                options={weapons.map(weapon => ({ value: String(weapon.id), label: weapon.name }))}
+                error={fieldErrors.weaponSelection}
+              />
+            </div>
             {/* Display selected weapons */}
             {getLicenseDetail().requestedWeaponIds?.length > 0 && (
               <div className='mt-2'>
@@ -683,7 +706,7 @@ const LicenseDetails = () => {
         {/* Right column: 17 above 18 */}
         <div className='flex flex-col gap-8'>
           {/* 17. Areas within which applicant wishes to carry arms */}
-          <div className='mb-4'>
+          <div ref={registerFieldRef('areaOfValidity')} className='mb-4'>
             <div className='font-medium mb-1'>
               17. Areas within which applicant wishes to carry arms
             </div>
@@ -741,7 +764,7 @@ const LicenseDetails = () => {
           </div>
 
           {/* Ammunition Description */}
-          <div className='mb-4'>
+          <div ref={registerFieldRef('ammunitionDescription')} className='mb-4'>
             <Input
               label='Ammunition Description'
               name='ammunitionDescription'
@@ -754,7 +777,7 @@ const LicenseDetails = () => {
             />
           </div>
           {/* 18. Claims for special consideration */}
-          <div className='mb-4'>
+          <div ref={registerFieldRef('specialConsiderationReason')} className='mb-4'>
             <label className='block font-medium mb-1'>
               18. Claims for special consideration for obtaining the licence, if any <span className='text-red-500'>*</span>
             </label>
@@ -965,7 +988,7 @@ const LicenseDetails = () => {
             </div>
 
             {/* (a) Place or area for which the licence is sought */}
-            <div className='mb-4'>
+            <div ref={registerFieldRef('licencePlaceArea')} className='mb-4'>
               <label className='block text-sm font-medium text-gray-700 mb-1'>
                 (a) Place or area for which the licence is sought <span className='text-red-500'>*</span>
               </label>
@@ -993,7 +1016,7 @@ const LicenseDetails = () => {
             </div>
 
             {/* (b) Specification of wild beasts */}
-            <div className='mb-4'>
+            <div ref={registerFieldRef('wildBeastsSpecification')} className='mb-4'>
               <label className='block text-sm font-medium text-gray-700 mb-1'>
                 (b) Specification of the wild beasts which are permitted to be destroyed as per the
                 permit granted under the Wild life (Protection) Act, 1972 (53 of 1972) to the
@@ -1029,7 +1052,6 @@ const LicenseDetails = () => {
         onNext={handleNext}
         onPrevious={handlePrevious}
         isLoading={isSubmitting}
-        disableActions={!validation.isValid(form)}
         errors={fieldErrors}
       />
     </form>

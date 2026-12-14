@@ -11,6 +11,21 @@ import { useApplicationForm } from '../../../hooks/useApplicationForm';
 import { FORM_ROUTES } from '../../../config/formRoutes';
 import FileUploadService from '../../../services/fileUploadService';
 import { validateText, validateGeneralText, validateDate, validateSelect, filterText, filterAlphaNumeric } from '../../../utils/validation';
+import { useScrollToFirstError } from '../../../utils/scrollToFirstError';
+
+const LICENSE_HISTORY_FIELD_ORDER: readonly string[] = [
+	'appliedDate',
+	'appliedAuthority',
+	'appliedResult',
+	'rejectedFiles',
+	'suspendedAuthority',
+	'suspendedReason',
+	'familyName',
+	'familyLicenseNumber',
+	'familyWeapons',
+	'safePlaceDetails',
+	'trainingDetails',
+];
 
 const initialFamily = { name: '', licenseNumber: '', weapons: [0] };
 
@@ -286,14 +301,14 @@ const LicenseHistory = () => {
 		if (!files || files.length === 0) return;
 		
 		const newFiles: File[] = [];
-		const maxSize = 5 * 1024 * 1024; // 5MB
+		const maxSize = 3 * 1024 * 1024; // 3MB
 		
 		for (let i = 0; i < files.length; i++) {
 			const file = files[i];
 			
 			// Check file size
 			if (file.size > maxSize) {
-				setFileError(`File "${file.name}" exceeds 5MB size limit`);
+				setFileError(`File "${file.name}" exceeds 3MB size limit`);
 				return;
 			}
 			
@@ -627,6 +642,8 @@ const LicenseHistory = () => {
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [appliedBefore, appliedDetails, rejectedFiles, uploadedFiles, suspended, suspendedDetails, family, familyDetails, safePlace, safePlaceDetails, training, trainingDetails, weapons]);
 
+	const { formRef, registerFieldRef, triggerScrollToFirstError } = useScrollToFirstError(LICENSE_HISTORY_FIELD_ORDER);
+
 	const handleSaveToDraft = async () => {
 		const licenseHistories = transformFormData();
 		isUpdatingFormRef.current = true;
@@ -661,8 +678,13 @@ const LicenseHistory = () => {
 			licenseHistories
 		};
 		
+		const errors = validateLicenseHistory(formDataToSave);
 		setForm((prev: any) => ({ ...prev, licenseHistories }));
 		const savedApplicantId = await saveFormData(undefined, formDataToSave, true);
+
+		if (!savedApplicantId && Object.keys(errors).length > 0) {
+			triggerScrollToFirstError(errors);
+		}
 		
 		if (savedApplicantId && rejectedFiles.length > 0) {
 			const pendingFiles = rejectedFiles.filter(file => 
@@ -696,7 +718,7 @@ const LicenseHistory = () => {
 	}
 
 	return (
-		<form className="p-6">
+		<form ref={formRef} className="p-6">
 			<FormStepHeader
 				title="License History"
 				subtitle="Details of previous applications, suspensions, family member licenses, safe storage, and arms training."
@@ -775,28 +797,32 @@ const LicenseHistory = () => {
 				</div>
 				{appliedBefore === 'yes' && (
 					<div className="grid grid-cols-2 gap-6 mb-2">
-						<Input 
-							label="Date of Application" 
-							name="date" 
-							type="date" 
-							value={appliedDetails.date} 
-							onChange={handleAppliedDetails} 
-							onBlur={handleAppliedBlur}
-							placeholder="DD/MM/YYYY" 
-							error={fieldErrors.appliedDate}
-							required
-						/>
-						<Input 
-							label="To which authority" 
-							name="authority" 
-							value={appliedDetails.authority} 
-							onChange={handleAppliedDetails} 
-							onBlur={handleAppliedBlur}
-							placeholder="e.g., District Magistrate Hyderabad" 
-							error={fieldErrors.appliedAuthority}
-							required
-						/>
-						<div className="flex flex-col">
+						<div ref={registerFieldRef('appliedDate')}>
+							<Input 
+								label="Date of Application" 
+								name="date" 
+								type="date" 
+								value={appliedDetails.date} 
+								onChange={handleAppliedDetails} 
+								onBlur={handleAppliedBlur}
+								placeholder="DD/MM/YYYY" 
+								error={fieldErrors.appliedDate}
+								required
+							/>
+						</div>
+						<div ref={registerFieldRef('appliedAuthority')}>
+							<Input 
+								label="To which authority" 
+								name="authority" 
+								value={appliedDetails.authority} 
+								onChange={handleAppliedDetails} 
+								onBlur={handleAppliedBlur}
+								placeholder="e.g., District Magistrate Hyderabad" 
+								error={fieldErrors.appliedAuthority}
+								required
+							/>
+						</div>
+						<div ref={registerFieldRef('appliedResult')} className="flex flex-col">
 							<Select 
 								label="Result" 
 								name="result" 
@@ -836,7 +862,7 @@ const LicenseHistory = () => {
 							/>
 						</div>
 						{appliedDetails.result === 'rejected' && (
-							<div className="col-span-2">
+							<div ref={registerFieldRef('rejectedFiles')} className="col-span-2">
 								<label className="block text-sm font-medium text-gray-700 mb-2">
 									Upload previously rejected license documents <span className="text-red-500">*</span>
 								</label>
@@ -856,7 +882,7 @@ const LicenseHistory = () => {
 										/>
 									</label>
 									<span className="ml-3 text-sm text-gray-500">
-										Multiple files allowed (Max 5MB each)
+										Multiple files allowed (Max 3MB each)
 									</span>
 									{rejectedFiles.length > 0 && !applicantId && (
 										<div className="mt-2 text-sm text-orange-600">
@@ -974,26 +1000,30 @@ const LicenseHistory = () => {
 				</div>
 				{suspended === 'yes' && (
 					<div className="grid grid-cols-2 gap-6 mb-2">
-						<Input 
-							label="By which authority" 
-							name="authority" 
-							value={suspendedDetails.authority} 
-							onChange={handleSuspendedDetails} 
-							onBlur={handleSuspendedBlur}
-							placeholder="e.g., Commissioner of Police" 
-							error={fieldErrors.suspendedAuthority}
-							required
-						/>
-						<Input 
-							label="Reason" 
-							name="reason" 
-							value={suspendedDetails.reason} 
-							onChange={handleSuspendedDetails} 
-							onBlur={handleSuspendedBlur}
-							placeholder="e.g., Violation of license terms" 
-							error={fieldErrors.suspendedReason}
-							required
-						/>
+						<div ref={registerFieldRef('suspendedAuthority')}>
+							<Input 
+								label="By which authority" 
+								name="authority" 
+								value={suspendedDetails.authority} 
+								onChange={handleSuspendedDetails} 
+								onBlur={handleSuspendedBlur}
+								placeholder="e.g., Commissioner of Police" 
+								error={fieldErrors.suspendedAuthority}
+								required
+							/>
+						</div>
+						<div ref={registerFieldRef('suspendedReason')}>
+							<Input 
+								label="Reason" 
+								name="reason" 
+								value={suspendedDetails.reason} 
+								onChange={handleSuspendedDetails} 
+								onBlur={handleSuspendedBlur}
+								placeholder="e.g., Violation of license terms" 
+								error={fieldErrors.suspendedReason}
+								required
+							/>
+						</div>
 					</div>
 				)}
 			</div>
@@ -1036,29 +1066,33 @@ const LicenseHistory = () => {
 				{family === 'yes' && familyDetails.map((fam, idx) => (
 					<div key={idx} className="mb-4 border-b pb-2">
 						<div className="grid grid-cols-2 gap-6 mb-2">
-							<Input 
-								label="Name" 
-								name="name" 
-								value={fam.name} 
-								onChange={e => handleFamilyDetails(idx, e)} 
-								onBlur={e => handleFamilyBlur(idx, e)}
-								placeholder="e.g., Suresh Kumar" 
-								error={fieldErrors.familyName}
-								required
-							/>
-							<Input 
-								label="License Number" 
-								name="licenseNumber" 
-								value={fam.licenseNumber} 
-								onChange={e => handleFamilyDetails(idx, e)} 
-								onBlur={e => handleFamilyBlur(idx, e)}
-								placeholder="e.g., ARM2023HYD001" 
-								error={fieldErrors.familyLicenseNumber}
-								required
-							/>
+							<div ref={registerFieldRef('familyName')}>
+								<Input 
+									label="Name" 
+									name="name" 
+									value={fam.name} 
+									onChange={e => handleFamilyDetails(idx, e)} 
+									onBlur={e => handleFamilyBlur(idx, e)}
+									placeholder="e.g., Suresh Kumar" 
+									error={fieldErrors.familyName}
+									required
+								/>
+							</div>
+							<div ref={registerFieldRef('familyLicenseNumber')}>
+								<Input 
+									label="License Number" 
+									name="licenseNumber" 
+									value={fam.licenseNumber} 
+									onChange={e => handleFamilyDetails(idx, e)} 
+									onBlur={e => handleFamilyBlur(idx, e)}
+									placeholder="e.g., ARM2023HYD001" 
+									error={fieldErrors.familyLicenseNumber}
+									required
+								/>
+							</div>
 						</div>
 						
-						<div className="mb-2">
+						<div ref={registerFieldRef('familyWeapons')} className="mb-2">
 							Weapons Endorsed <span className="text-red-500">*</span>
 						</div>
 						{fieldErrors.familyWeapons && (
@@ -1152,9 +1186,10 @@ const LicenseHistory = () => {
 					</label>
 				</div>
 				{safePlace === 'yes' && (
-					<TextArea 
-						label="If Yes details thereof" 
-						name="safePlaceDetails" 
+					<div ref={registerFieldRef('safePlaceDetails')}>
+						<TextArea 
+							label="If Yes details thereof" 
+							name="safePlaceDetails" 
 						value={safePlaceDetails} 
 						onChange={handleSafePlaceChange}
 						onBlur={handleSafePlaceBlur}
@@ -1162,6 +1197,7 @@ const LicenseHistory = () => {
 						error={fieldErrors.safePlaceDetails}
 						required
 					/>
+					</div>
 				)}
 			</div>
 			
@@ -1197,9 +1233,10 @@ const LicenseHistory = () => {
 					</label>
 				</div>
 				{training === 'yes' && (
-					<TextArea 
-						label="If Yes details thereof" 
-						name="trainingDetails" 
+					<div ref={registerFieldRef('trainingDetails')}>
+						<TextArea 
+							label="If Yes details thereof" 
+							name="trainingDetails" 
 						value={trainingDetails} 
 						onChange={handleTrainingChange}
 						onBlur={handleTrainingBlur}
@@ -1207,6 +1244,7 @@ const LicenseHistory = () => {
 						error={fieldErrors.trainingDetails}
 						required
 					/>
+					</div>
 				)}
 			</div>
 
@@ -1215,7 +1253,6 @@ const LicenseHistory = () => {
 				onNext={handleNext}
 				onPrevious={handlePrevious}
 				isLoading={isSubmitting}
-				disableActions={!isFormValid}
 				errors={fieldErrors}
 			/>
 		</form>
