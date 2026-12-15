@@ -32,6 +32,9 @@
   },
   "author": "",
   "license": "ISC",
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
+  },
   "devDependencies": {
     "@jest/globals": "^30.4.1",
     "@nestjs/cli": "^11.0.21",

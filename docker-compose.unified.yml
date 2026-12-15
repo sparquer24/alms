@@ -81,9 +81,9 @@ services:
     env_file:
       - ./.env.prod
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - alms_pgdata:/var/lib/postgresql/data
+      - alms_postgres_data:/var/lib/postgresql/data
     networks:
       - alms-unified-net
     healthcheck:
@@ -114,6 +114,30 @@ services:
         limits:
           memory: 320M
 
+  # Automated daily PostgreSQL backup with 14-day retention and test-restore verification
+  db-backup:
+    image: postgres:17-alpine
+    container_name: alms-db-backup
+    restart: unless-stopped
+    env_file:
+      - ./.env.prod
+    environment:
+      PGHOST: alms-db
+      PGPORT: "5432"
+      BACKUP_DIR: /backups
+      KEEP_DAYS: "14"
+      BACKUP_HOUR: "2"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/backups:/backups
+      - ./backend/backup-db.sh:/scripts/backup-db.sh:ro
+      - ./backend/docker-backup.sh:/scripts/docker-backup.sh:ro
+    networks:
+      - alms-unified-net
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /scripts/backup-db.sh > /tmp/backup-db.sh && tr -d '\\r' < /scripts/docker-backup.sh > /tmp/docker-backup.sh && chmod +x /tmp/backup-db.sh /tmp/docker-backup.sh && exec /tmp/docker-backup.sh"]
+
 # ─── UNIFIED NETWORK ──────────────────────────────────────────────────────────
 networks:
   alms-unified-net:
@@ -124,5 +148,5 @@ networks:
         - subnet: 172.20.0.0/16
 
 volumes:
-  alms_pgdata:
-    name: alms_pgdata
+  alms_postgres_data:
+    name: alms_postgres_data

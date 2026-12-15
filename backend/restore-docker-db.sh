@@ -2,43 +2,25 @@
 # restore-docker-db.sh
 #
 # One-command restore of the ALMS PostgreSQL database into the Docker container
-# (`alms-db`), automating the steps documented in
-# docs/backend/DOCKER_DATABASE_RESTORE_GUIDE.md (§4 "Restore schema & data into Docker").
+# (`alms-db`, user `alms`, db `alms`), followed by `npx prisma migrate deploy`.
 #
-# The script:
-#   ✔ starts the `db` compose service if the container isn't running
-#   ✔ auto-picks the newest dump (backend/backups/db-*.dump, else backend/dumps/*.dump)
-#   ✔ validates the dump, copies it into the container, restores with pg_restore
-#   ✔ verifies table/row counts and (best-effort) Prisma migration status
-#   ✔ refuses to restore over a non-empty database unless --wipe is given
+# Features:
+#   - starts the `db` compose service (`docker-compose.unified.yml`) if not running
+#   - picks the newest valid dump (prefers `backend/dumps/alms-rds.dump` if `--rds`
+#     is passed or if the newest `backend/backups/db-*.dump` is incomplete < 512 KB)
+#   - validates the dump (`pg_restore -l`), restores with `pg_restore`, and verifies
+#     table/row counts
+#   - runs `npx prisma migrate deploy` (translating `@alms-db:` -> `@127.0.0.1:` for
+#     host execution against `127.0.0.1:5432`)
+#   - optionally falls back to `npx prisma migrate deploy && npx prisma db seed`
+#     with `--seed-fallback` if dump restore fails
 #
 # Usage:
-#   bash restore-docker-db.sh                          # newest dump -> alms DB
-#   bash restore-docker-db.sh -d backups/db-xxx.dump   # specific dump file
-#   bash restore-docker-db.sh --wipe                   # drop & recreate schema first
-#   bash restore-docker-db.sh --list                   # list available dumps and exit
-#   bash restore-docker-db.sh --dbname alms_test --no-prisma --skip-start
-#
-# Options:
-#   -d, --dump <path>     Custom-format (.dump) file. Relative paths are resolved
-#                         against this script's folder (backend/). Default: newest
-#                         in backend/backups/, falling back to backend/dumps/.
-#   -c, --container <n>   Container name (default: alms-db)
-#   -u, --user <u>        Database user  (default: alms)
-#       --dbname <db>     Database name  (default: alms)
-#       --wipe            DROP and recreate the public schema before restoring
-#                         (destructive - overwrites ALL existing data)
-#       --skip-start      Don't start/check the container (assume it is already up)
-#       --no-verify       Skip post-restore verification queries
-#       --no-prisma       Skip the `prisma migrate status` check
-#   -y, --yes             Skip the interactive confirmation for --wipe
-#   -l, --list            List available dumps and exit
-#   -h, --help            Show this help and exit
-#
-# Manual equivalent (see guide §7.3 for a plain overwrite restore):
-#   docker cp backend/backups/db-XXXX.dump alms-db:/tmp/restore.dump
-#   docker exec alms-db sh -c 'pg_restore -U alms -d alms \
-#     --clean --if-exists --no-owner --no-privileges /tmp/restore.dump'
+#   bash restore-docker-db.sh                            # auto-pick dump -> alms DB + migrate
+#   bash restore-docker-db.sh --rds                      # restore backend/dumps/alms-rds.dump
+#   bash restore-docker-db.sh -d backups/db-xxx.dump     # specific dump file
+#   bash restore-docker-db.sh --wipe --seed-fallback     # wipe + restore, or migrate+seed if restore fails
+#   bash restore-docker-db.sh --list                     # list available dumps and exit
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -51,6 +33,8 @@ CONTAINER="${CONTAINER:-alms-db}"
 DB_USER="${DB_USER:-alms}"
 DB_NAME="${DB_NAME:-alms}"
 DUMP_FILE=""
+PREFER_RDS=0
+SEED_FALLBACK=0
 WIPE=0
 VERIFY=1
 RUN_PRISMA=1
@@ -58,42 +42,40 @@ SKIP_START=0
 YES=0
 LIST=0
 
-# ── tiny logging helpers ─────────────────────────────────────────────────────
 log()  { printf '\033[1;34m[restore]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m[ OK ]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[WARN ]\033[0m %s\n' "$*"; }
 err()  { printf '\033[1;31m[ERROR]\033[0m %s\n' "$*" >&2; }
 
-# ── usage (prints only this file's top comment block) ────────────────────────
 usage() {
   awk 'NR==1{next} /^#/{sub(/^# ?/, ""); print; next} {exit}' "$0"
 }
 
-# ── CLI parsing ──────────────────────────────────────────────────────────────
 while [ $# -gt 0 ]; do
   case "$1" in
-    -d|--dump)       DUMP_FILE="${2:-}"; shift 2 ;;
-    -c|--container)  CONTAINER="${2:-}"; shift 2 ;;
-    -u|--user)       DB_USER="${2:-}";   shift 2 ;;
-    --dbname)        DB_NAME="${2:-}";   shift 2 ;;
-    --wipe)          WIPE=1;             shift ;;
-    --skip-start)    SKIP_START=1;       shift ;;
-    --no-verify)     VERIFY=0;           shift ;;
-    --no-prisma)     RUN_PRISMA=0;       shift ;;
-    -y|--yes)        YES=1;              shift ;;
-    -l|--list)       LIST=1;             shift ;;
-    -h|--help)       usage; exit 0 ;;
+    -d|--dump)        DUMP_FILE="${2:-}"; shift 2 ;;
+    --rds)            PREFER_RDS=1;       shift ;;
+    --seed-fallback)  SEED_FALLBACK=1;    shift ;;
+    -c|--container)   CONTAINER="${2:-}"; shift 2 ;;
+    -u|--user)        DB_USER="${2:-}";   shift 2 ;;
+    --dbname)         DB_NAME="${2:-}";   shift 2 ;;
+    --wipe)           WIPE=1;             shift ;;
+    --skip-start)     SKIP_START=1;       shift ;;
+    --no-verify)      VERIFY=0;           shift ;;
+    --no-prisma)      RUN_PRISMA=0;       shift ;;
+    -y|--yes)         YES=1;              shift ;;
+    -l|--list)        LIST=1;             shift ;;
+    -h|--help)        usage; exit 0 ;;
     *) err "Unknown option: $1"; usage; exit 1 ;;
   esac
 done
 
-# ── helpers ──────────────────────────────────────────────────────────────────
-newest_dump_in() { # $1 = dir
+newest_dump_in() {
   find "$1" -maxdepth 1 -name '*.dump' -printf '%T@ %p\n' 2>/dev/null \
     | sort -rn | head -1 | cut -d' ' -f2-
 }
 
-resolve_dump_path() { # $1 = user-supplied path
+resolve_dump_path() {
   local p="$1"
   case "$p" in
     /*) echo "$p" ;;
@@ -102,21 +84,60 @@ resolve_dump_path() { # $1 = user-supplied path
 }
 
 db_table_count() {
-  docker exec "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -tAc \
-    "SELECT count(*) FROM pg_tables WHERE schemaname='public';" | tr -d ' \r'
+  docker exec "$CONTAINER" sh -c \
+    'PGPASSWORD="${POSTGRES_PASSWORD:-}" psql -U "$1" -d "$2" -tAc "SELECT count(*) FROM pg_tables WHERE schemaname='\''public'\'';"' \
+    _ "$DB_USER" "$DB_NAME" | tr -d ' \r'
 }
 
-psql_in() { # run a query in the container (local socket = trusted, no password needed)
-  docker exec "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" "$@"
+psql_in() {
+  docker exec "$CONTAINER" sh -c \
+    'PGPASSWORD="${POSTGRES_PASSWORD:-}" psql -U "$1" -d "$2" "$@"' \
+    _ "$DB_USER" "$DB_NAME" "$@"
 }
 
-# ── list mode ────────────────────────────────────────────────────────────────
+resolve_host_database_url() {
+  local raw=""
+  for envfile in "$REPO_ROOT/.env.prod" "$SCRIPT_DIR/.env" "$REPO_ROOT/.env"; do
+    if [ -f "$envfile" ]; then
+      raw="$(grep -E '^DATABASE_URL=' "$envfile" | head -1 | sed 's/^DATABASE_URL=//' | tr -d '\r"' | tr -d "'")"
+      [ -n "$raw" ] && break
+    fi
+  done
+  if [ -n "$raw" ]; then
+    printf '%s' "$raw" | sed -E 's/@alms-db:/@127.0.0.1:/'
+  fi
+}
+
+run_prisma_deploy_and_status() {
+  local host_url
+  host_url="$(resolve_host_database_url)"
+  if [ -z "$host_url" ]; then
+    warn "Could not resolve DATABASE_URL from .env.prod / backend/.env; skipping host Prisma steps."
+    return 1
+  fi
+  log "Running Prisma migrations (prisma migrate deploy)..."
+  ( cd "$SCRIPT_DIR" && DATABASE_URL="$host_url" npx prisma migrate deploy )
+  log "Checking Prisma migration status..."
+  ( cd "$SCRIPT_DIR" && DATABASE_URL="$host_url" npx prisma migrate status 2>&1 | tail -8 )
+}
+
+run_prisma_seed() {
+  local host_url
+  host_url="$(resolve_host_database_url)"
+  if [ -z "$host_url" ]; then
+    err "Could not resolve DATABASE_URL for seeding."
+    return 1
+  fi
+  log "Seeding database (npx prisma db seed)..."
+  ( cd "$SCRIPT_DIR" && DATABASE_URL="$host_url" npx prisma db seed )
+}
+
 if [ "$LIST" = 1 ]; then
   echo "Available dumps:"
   for dir in "$BACKUP_DIR" "$DUMP_DIR"; do
     if [ -d "$dir" ] && ls "$dir"/*.dump >/dev/null 2>&1; then
       echo ""
-      echo "  ${dir}  (container-backup / rds-dump)"
+      echo "  ${dir}"
       ls -lh "$dir"/*.dump 2>/dev/null | awk '{ printf "    %s  %s\n", $5, $9 }'
     fi
   done
@@ -127,17 +148,30 @@ fi
 if [ -n "$DUMP_FILE" ]; then
   DUMP_FILE="$(resolve_dump_path "$DUMP_FILE")"
   [ -f "$DUMP_FILE" ] || { err "Dump file not found: $DUMP_FILE"; exit 1; }
+elif [ "$PREFER_RDS" = 1 ] && [ -f "$DUMP_DIR/alms-rds.dump" ]; then
+  DUMP_FILE="$DUMP_DIR/alms-rds.dump"
 else
   DUMP_FILE="$(newest_dump_in "$BACKUP_DIR")"
+  if [ -n "$DUMP_FILE" ]; then
+    DUMP_BYTES="$(wc -c < "$DUMP_FILE" | tr -d ' ')"
+    if [ "$DUMP_BYTES" -lt 524288 ] && [ -f "$DUMP_DIR/alms-rds.dump" ]; then
+      warn "Newest backup ($DUMP_FILE, ${DUMP_BYTES} bytes) looks incomplete (< 512 KB); falling back to $DUMP_DIR/alms-rds.dump"
+      DUMP_FILE="$DUMP_DIR/alms-rds.dump"
+    fi
+  fi
   if [ -z "$DUMP_FILE" ]; then
     DUMP_FILE="$(newest_dump_in "$DUMP_DIR")"
   fi
   if [ -z "$DUMP_FILE" ]; then
-    err "No dumps found in $BACKUP_DIR or $DUMP_DIR. Run backend/backup-db.sh first, or pass -d <dump>."
-    exit 1
+    if [ "$SEED_FALLBACK" = 1 ]; then
+      warn "No dump found; --seed-fallback will initialize schema via migrate + seed."
+    else
+      err "No dumps found in $BACKUP_DIR or $DUMP_DIR. Pass -d <dump> or --seed-fallback."
+      exit 1
+    fi
   fi
 fi
-log "Using dump: $DUMP_FILE"
+[ -n "$DUMP_FILE" ] && log "Using dump: $DUMP_FILE"
 
 # ── 2. ensure the container is up ────────────────────────────────────────────
 if [ "$SKIP_START" = 1 ]; then
@@ -179,35 +213,62 @@ fi
 
 if [ "$WIPE" = 1 ]; then
   if [ "$YES" != 1 ]; then
-    warn "This will DROP ALL objects in schema 'public' of database '$DB_NAME' and restore '$DUMP_FILE'."
+    warn "This will DROP ALL objects in schema 'public' of database '$DB_NAME' and restore '${DUMP_FILE:-fresh schema}'."
     read -r -p "Type 'wipe' to continue: " ans || { err "Aborted (no input)."; exit 1; }
     [ "$ans" = "wipe" ] || { err "Aborted."; exit 1; }
   fi
   log "Dropping and recreating schema 'public'..."
-  docker exec "$CONTAINER" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$1" -d "$2" \
+  docker exec "$CONTAINER" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:-}" psql -U "$1" -d "$2" \
     -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"' _ "$DB_USER" "$DB_NAME"
   ok "Schema recreated"
 fi
 
-# ── 4. copy + validate + restore ─────────────────────────────────────────────
-log "Copying dump into the container..."
-docker cp "$DUMP_FILE" "$CONTAINER:/tmp/restore.dump"
+# ── 4. copy + validate + restore (with optional migrate+seed fallback) ───────
+RESTORED=0
+if [ -n "$DUMP_FILE" ]; then
+  log "Copying dump into the container..."
+  docker cp "$DUMP_FILE" "$CONTAINER:/tmp/restore.dump"
 
-log "Validating dump (pg_restore -l)..."
-docker exec "$CONTAINER" sh -c 'pg_restore -l /tmp/restore.dump >/dev/null' \
-  || { err "Dump validation failed - is this a valid custom-format (.dump) file?"; exit 1; }
-ok "Dump is valid"
+  log "Validating dump (pg_restore -l)..."
+  if docker exec "$CONTAINER" sh -c 'pg_restore -l /tmp/restore.dump >/dev/null'; then
+    ok "Dump is valid"
+    log "Restoring into $CONTAINER:$DB_NAME (this may take a few minutes)..."
+    START="$(date +%s)"
+    if docker exec "$CONTAINER" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:-}" pg_restore -U "$1" -d "$2" \
+      --no-owner --no-privileges --exit-on-error /tmp/restore.dump' _ "$DB_USER" "$DB_NAME"; then
+      DURATION="$(( $(date +%s) - START ))"
+      ok "Restore finished (${DURATION}s)"
+      RESTORED=1
+    else
+      warn "pg_restore failed."
+    fi
+  else
+    warn "Dump validation failed (pg_restore -l)."
+  fi
+  docker exec "$CONTAINER" sh -c 'rm -f /tmp/restore.dump' >/dev/null 2>&1 || true
 
-log "Restoring into $CONTAINER:$DB_NAME (this may take a few minutes)..."
-START="$(date +%s)"
-docker exec "$CONTAINER" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -U "$1" -d "$2" \
-  --no-owner --no-privileges --exit-on-error /tmp/restore.dump' _ "$DB_USER" "$DB_NAME"
-DURATION="$(( $(date +%s) - START ))"
-ok "Restore finished (${DURATION}s)"
+  if [ "$RESTORED" -ne 1 ]; then
+    if [ "$SEED_FALLBACK" = 1 ]; then
+      warn "Falling back to clean schema migration + seed (--seed-fallback)..."
+      docker exec "$CONTAINER" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:-}" psql -U "$1" -d "$2" \
+        -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"' _ "$DB_USER" "$DB_NAME"
+      run_prisma_deploy_and_status
+      run_prisma_seed
+      ok "Fallback migrate + seed complete."
+      exit 0
+    else
+      err "Restore failed. Re-run with --wipe --seed-fallback to initialize via Prisma migrate + seed instead."
+      exit 1
+    fi
+  fi
+elif [ "$SEED_FALLBACK" = 1 ]; then
+  run_prisma_deploy_and_status
+  run_prisma_seed
+  ok "Fresh migrate + seed complete."
+  exit 0
+fi
 
-docker exec "$CONTAINER" sh -c 'rm -f /tmp/restore.dump' >/dev/null 2>&1 || true
-
-# ── 5. verification ──────────────────────────────────────────────────────────
+# ── 5. verification & pending Prisma migrations ──────────────────────────────
 if [ "$VERIFY" = 1 ]; then
   log "Verifying restored data..."
   echo "  Tables : $(db_table_count)"
@@ -216,10 +277,9 @@ FROM pg_stat_user_tables ORDER BY n_live_tup DESC LIMIT 10;"
   echo "  Total rows (approx): $(psql_in -tAc 'SELECT sum(n_live_tup) FROM pg_stat_user_tables;' | tr -d ' \r')"
 fi
 
-if [ "$RUN_PRISMA" = 1 ] && [ -f "$SCRIPT_DIR/.env" ] && command -v npx >/dev/null 2>&1; then
-  log "Checking Prisma migration status..."
-  ( cd "$SCRIPT_DIR" && npx prisma migrate status 2>&1 | tail -6 ) \
-    || warn "prisma migrate status failed - run it manually: (cd backend && npx prisma migrate status)"
+if [ "$RUN_PRISMA" = 1 ] && command -v npx >/dev/null 2>&1; then
+  run_prisma_deploy_and_status \
+    || warn "Prisma migrate deploy/status failed - check DATABASE_URL or run manually."
 fi
 
 log "Done. Dump restored: $DUMP_FILE"
